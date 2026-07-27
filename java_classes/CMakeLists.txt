@@ -11,7 +11,7 @@ set(JAVA_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/java/io/ByteArrayOutputStream.java
     ${CMAKE_CURRENT_SOURCE_DIR}/java/io/DataInput.java
     ${CMAKE_CURRENT_SOURCE_DIR}/java/io/DataInputStream.java
-    ${CMAKE_CURRENT_SOURCE_DIR}/java/io/OutputStream.java
+    ${CMAKE_CURRENT_SOURCE_DIR}/java/io/DataOutput.java
     ${CMAKE_CURRENT_SOURCE_DIR}/java/io/InputStream.java
     ${CMAKE_CURRENT_SOURCE_DIR}/java/io/IOException.java
     ${CMAKE_CURRENT_SOURCE_DIR}/java/io/OutputStream.java

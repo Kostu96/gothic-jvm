@@ -70,7 +70,7 @@ struct PrimitiveArrayData {
     PrimitiveArrayData(ElementType type, int32_t length);
 
     std::variant<
-        std::vector<uint8_t>,  // boolean, byte
+        std::vector<int8_t>,   // boolean, byte
         std::vector<char16_t>, // char
         std::vector<int16_t>,  // short
         std::vector<int32_t>,  // int
@@ -78,6 +78,7 @@ struct PrimitiveArrayData {
         std::vector<float>,    // float
         std::vector<double>    // double
     > elements;
+    ElementType element_type;
 
     int32_t length() const noexcept;
     Value get(int32_t index) const;
@@ -102,4 +103,8 @@ struct Object {
         Thread* owner = nullptr;
         uint32_t recursion_count = 0;
     } monitor;
+
+    InstanceData& as_instance();
+    PrimitiveArrayData& as_primitive_array();
+    InstanceArrayData& as_instance_array();
 };

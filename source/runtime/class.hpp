@@ -19,18 +19,45 @@ class Thread;
 class VM;
 
 struct Field {
+    enum class Type {
+        Boolean,
+        Byte,
+        Char,
+        Short,
+        Int,
+        Long,
+        Float,
+        Double,
+        Reference
+    };
+
     Class& owner;
     bool is_static;
     std::string_view name;
     std::string_view descriptor;
+    Type type;
     Value value;
     uint16_t slot;
 };
 
 struct Method {
+    enum class ReturnType {
+        Void,
+        Boolean,
+        Byte,
+        Char,
+        Short,
+        Int,
+        Long,
+        Float,
+        Double,
+        Reference
+    };
+
     Class& owner;
     std::string_view name;
     std::string_view descriptor;
+    ReturnType return_type;
     std::vector<uint8_t> arg_slot_widths; // local slots per argument (incl. `this`); long/double occupy 2
     uint16_t max_stack;
     uint16_t max_locals;
@@ -41,7 +68,6 @@ struct Method {
     std::span<const ExceptionTableEntry> exception_table;
     const NativeMethods::Callback* native_callback;
 };
-
 
 class Class {
 public:
@@ -78,6 +104,8 @@ public:
     std::string_view super_name() const { return super_ ? super_->this_name() : ""; }
 
     size_t instance_field_count() const noexcept { return instance_field_count_; }
+
+    void set_default_instance_field_values(std::vector<Value>& fields) const;
 
     Value resolve_constant(uint16_t index, ClassLoader& class_loader, Heap& heap);
     Class& resolve_class(uint16_t index, ClassLoader& class_loader);

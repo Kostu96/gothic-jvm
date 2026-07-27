@@ -1,11 +1,6 @@
 #pragma once
 #include "runtime/value.hpp"
 
-#include <optional>
-#include <span>
-
-class Class;
-class Frame;
 class Thread;
 class VM;
 struct Method;
@@ -21,7 +16,6 @@ public:
 private:
     void virtual_dispatch(Thread& thread, const Method& resolved_method);
     void invoke(Thread& thread, const Method& method);
-    bool dispatch_pending_exception(Thread& thread);
 
     VM& vm_;
 };

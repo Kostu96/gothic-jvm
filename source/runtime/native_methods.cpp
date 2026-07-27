@@ -27,8 +27,7 @@ void com_kostu96_gjvm_io_ResourceInputStream_init(VM& vm, Thread& thread) {
         stream_instance.native_payload = native_data;
     }
     catch (const std::exception& e) {
-        std::println("ResourceInputStream.init: failed to load resource '{}': {}", name_native.value, e.what());
-        thread.set_pending_exception(vm.heap().new_instance(vm.class_loader().load("java/io/IOException")));
+        thread.throw_exception(vm, "java/io/IOException", e.what());
     }
 }
 
@@ -110,8 +109,9 @@ void java_lang_String_init_byte_array(VM& vm, Thread& thread) {
     StringNativeData native_data;
     native_data.value.reserve(size);
     for (int32_t i = 0; i < size; ++i) {
+        // byte[] widens signed; mask back to 0..255 so a high byte maps to its Latin-1 code point.
         native_data.value.push_back(
-            static_cast<char16_t>(std::get<int32_t>(byte_array.get(offset + i))));
+            static_cast<char16_t>(std::get<int32_t>(byte_array.get(offset + i)) & 0xFF));
     }
     str_instance.native_payload = native_data;
 }
@@ -522,10 +522,11 @@ void javax_microedition_lcdui_Image_createImage_byte_array(VM& vm, Thread& threa
         // In a complete VM this would raise ArrayIndexOutOfBoundsException.
         throw std::runtime_error("Image.createImage: offset and size out of bounds");
     }
-    auto& elements = std::get<std::vector<uint8_t>>(byte_array.elements);
+    auto& elements = std::get<std::vector<int8_t>>(byte_array.elements);
 
     int width, height, channels;
-    auto pixels = stbi_load_from_memory(elements.data() + offset, size, &width, &height, &channels, 4);
+    auto pixels = stbi_load_from_memory(
+        reinterpret_cast<const stbi_uc*>(elements.data()) + offset, size, &width, &height, &channels, 4);
     for (int i = 0; i < width * height; ++i) {
         uint8_t* pixel = reinterpret_cast<uint8_t*>(pixels) + i * 4;
         std::swap(pixel[0], pixel[2]);
@@ -628,9 +629,9 @@ void javax_microedition_rms_RecordStore_addRecord(VM& vm, Thread& thread) {
         throw std::runtime_error("RecordStore.addRecord: offset and size out of bounds");
     }
 
-    auto& elements = std::get<std::vector<uint8_t>>(data_array.elements);
+    auto& elements = std::get<std::vector<int8_t>>(data_array.elements);
     int32_t record_id = record_store_native.record_store->add_record(
-        std::span<const uint8_t>(elements.data() + offset, size));
+        std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(elements.data()) + offset, size));
     thread.current_frame().push_stack(record_id);
 }
 
@@ -651,10 +652,7 @@ void javax_microedition_rms_RecordStore_openRecordStore(VM& vm, Thread& thread) 
     
     auto* record_store = vm.record_store_manager().open_record_store(name_native.value, create_if_necessary != 0);
     if (record_store == nullptr) {
-        Class& exc_class = vm.class_loader().load("javax/microedition/rms/RecordStoreNotFoundException");
-        Object* exc = vm.heap().new_instance(exc_class);
-        // TODO(Kostu): initialize exception with message
-        thread.set_pending_exception(exc);
+        thread.throw_exception(vm, "javax/microedition/rms/RecordStoreNotFoundException", std::format("RecordStore '{}' not found", name_native.value));
         return;
     }
     
@@ -679,9 +677,9 @@ void javax_microedition_rms_RecordStore_setRecord(VM& vm, Thread& thread) {
         throw std::runtime_error("RecordStore.addRecord: offset and size out of bounds");
     }
 
-    auto& elements = std::get<std::vector<uint8_t>>(data_array.elements);
+    auto& elements = std::get<std::vector<int8_t>>(data_array.elements);
     record_store_native.record_store->set_record(
-        record_id, std::span<const uint8_t>(elements.data() + offset, size));
+        record_id, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(elements.data()) + offset, size));
 }
 
 }

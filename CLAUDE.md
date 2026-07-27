@@ -56,21 +56,34 @@ The classpath is assembled from the **current working directory**:
 
 On-disk assets:
 - `java_classes/` (repo root) — **all** runtime library classes, kept as **`.java` sources** and
-  compiled by CMake into `build/java_classes/`. The 41 explicitly listed sources:
-  `com/kostu96/gjvm/io/ResourceInputStream`, `com/kostu96/gjvm/media/BasePlayer`,
-  `com/nokia/mid/ui/FullCanvas`, `java/io/{ByteArrayInputStream,IOException}`,
-  `java/lang/{Class,ClassNotFoundException,Exception,Integer,NullPointerException,Object,Runnable,Runtime,RuntimeException,String,StringBuffer,System,Thread,Throwable}`,
+  compiled by CMake into `build/java_classes/`. All 54 sources on disk are listed in
+  `java_classes/CMakeLists.txt` (the earlier duplicate `java/io/OutputStream` entry has been
+  replaced by the previously-missing `java/io/DataOutput.java`):
+  `com/kostu96/gjvm/{UnimplementedError}`, `com/kostu96/gjvm/io/ResourceInputStream`,
+  `com/kostu96/gjvm/media/BasePlayer`, `com/nokia/mid/ui/FullCanvas`,
+  `java/io/{ByteArrayInputStream,ByteArrayOutputStream,DataInput,DataInputStream,InputStream,IOException,OutputStream}`,
+  `java/lang/{Class,ClassNotFoundException,Error,Exception,Integer,NullPointerException,Object,Runnable,Runtime,RuntimeException,String,StringBuffer,System,Thread,Throwable,VirtualMachineError}`,
+  `java/util/{Hashtable,Random,Stack,Vector}`,
   `javax/microedition/lcdui/{Canvas,Command,CommandListener,Display,Displayable,Font,Graphics,Image}`,
   `javax/microedition/media/{Control,Controllable,Manager,MediaException,Player,PlayerListener}`,
   `javax/microedition/midlet/{MIDlet,MIDletStateChangeException}`,
   `javax/microedition/rms/{InvalidRecordIDException,RecordStore,RecordStoreException,RecordStoreFullException,RecordStoreNotFoundException,RecordStoreNotOpenException}`.
-  (`ResourceInputStream` now lives in the `com/kostu96/gjvm/io` package; `BasePlayer` and
-  `javax/microedition/media/Manager` are the newest additions.)
+  Unimplemented library methods throw `com/kostu96/gjvm/UnimplementedError` (a
+  `VirtualMachineError`) rather than silently returning.
 - There is no vendored `.class` pool: every class the VM loads must be either a compiled
-  `java_classes/` source or supplied on the runtime classpath. Standard classes not yet ported to
-  `java_classes/` (the rest of `java/io/*` such as `InputStream`, and `java/util/*`) are currently
-  **missing** and are being added as `.java` sources over time — a MIDlet that needs one will fail
+  `java_classes/` source or supplied on the runtime classpath. The CLDC-ish `java/io` +
+  `java/util` subset above is present; anything else (`java/util/{Calendar,Date,Timer,…}`,
+  `javax/microedition/io/*`, `java/lang/{IndexOutOfBoundsException,ArrayIndexOutOfBoundsException,
+  IllegalArgumentException,ArithmeticException,IncompatibleClassChangeError,…}`) is still
+  **missing** and is being added as `.java` sources over time — a MIDlet that needs one will fail
   to load it until it is ported.
+  **Latent trap:** the javac step passes no `-bootclasspath`, so sources compile fine against the
+  host JDK's `java.lang` even when the class has no `java_classes/` source — e.g.
+  `ByteArrayInputStream`/`DataInputStream`/`InputStream`/`OutputStream` `throw new
+  IndexOutOfBoundsException()`, `Vector`/`Graphics` `throw new IllegalArgumentException(...)`, and
+  `Thread::throw_exception` names `java/lang/ArithmeticException` +
+  `java/lang/IncompatibleClassChangeError`. Each of those only fails at **runtime**, when the
+  `ClassLoader` cannot resolve the class off the classpath.
 - `gothic3thebeginning/` — the MIDlet workload (`HG.class` default main class, obfuscated
   single-letter classes, `.mid`/`.mdl`/`.lng` data, `icon.png`/`s00.png`/`s01.png`, `META-INF/`).
   **Never committed** — it is external game data that must be supplied from outside the repo at
@@ -181,11 +194,17 @@ build/                          # generated VS solution/projects + build/java_cl
     `RecordStoreManager`), and any `Throwable` carries `ThrowableNativeData{ vector<StackTraceElement>
     stack_trace }` where `StackTraceElement` is just `{ const Method* method }` (captured at
     construction — see [Native callbacks](#native-callbacks)).
-  - `PrimitiveArrayData`: variant of typed element vectors (boolean/byte→uint8, char→char16,
-    short→int16, int→int32, long→int64, float, double) with `ElementType` tags matching JVM
-    `newarray` atype codes (4..11); `get`/`set` widen to `Value`.
+  - `PrimitiveArrayData`: variant of typed element vectors (boolean/byte→int8, char→char16,
+    short→int16, int→int32, long→int64, float, double) plus an `ElementType element_type` tag
+    (matching JVM `newarray` atype codes 4..11) recorded by the ctor; `get`/`set` widen/narrow to
+    `Value` purely from the storage type — `byte`/`short` sign-extend, `char` zero-extends, and
+    `boolean` shares the `int8_t` storage but is masked to 0/1 on store.
+    The array opcodes check `element_type` before touching the elements.
   - `InstanceArrayData`: `Class& element_type` + `vector<Object*>`.
   - `ClassMirrorData`: the mirrored `Class&` (the `java/lang/Class` object identity).
+  - Checked accessors `Object::as_instance()` / `as_primitive_array()` / `as_instance_array()`
+    return the alternative or throw `std::runtime_error` — used by the field/array opcodes instead
+    of raw `std::get_if`.
 - **Class** (`Kind`: `Ordinary`, `Array`, `Primitive`): built from a parsed `ClassFile` via
   `Class(const char*, ClassLoader&)`, or synthesized via `Class(std::string, Class* component
   = nullptr)` — non-null component -> `Array`, null -> `Primitive`; both start `Initialized`.
@@ -200,16 +219,24 @@ build/                          # generated VS solution/projects + build/java_cl
   `Heap::new_interned_string`; `Class` constants -> heap mirror). Predicates/accessors: `kind()`,
   `is_interface()`, `is_subclass_of(other)` (walks the `super_` chain; used by exception handler
   matching), `treat_super_specially()`, `component_type()`, `this_name()`,
-  `super()`/`super_name()`, `instance_field_count()`. Init API: `needs_initialization()` (true
+  `super()`/`super_name()`, `instance_field_count()`,
+  `set_default_instance_field_values(vector<Value>&)` (walks super-first and writes each non-static
+  slot's JVM default — `0`/`0L`/`0.0f`/`0.0`/`null` — used by `Heap::new_instance`; without it a
+  never-assigned field would read back as `monostate`). Init API: `needs_initialization()` (true
   only when `Loaded`), `ensure_initialized(Thread&)`, `set_initialized()`.
-- **Method**: `owner`, name, descriptor, `arg_slot_widths` (per-argument local-slot widths incl.
+- **Method**: `owner`, name, descriptor, `return_type` (`Method::ReturnType` parsed from the
+  descriptor: `Void`/`Boolean`/`Byte`/`Char`/`Short`/`Int`/`Long`/`Float`/`Double`/`Reference`;
+  checked by `ireturn`/`lreturn`/`areturn`), `arg_slot_widths` (per-argument local-slot widths incl.
   leading `this`; long/double = 2, else 1; computed at parse time — its `.size()` is the operand
   count `invoke` pops), `max_stack`/`max_locals`, `is_static`, `is_native`,
   `is_class_initializer` (`<clinit>`/`()V`/static), `code` span, `exception_table` span,
   `native_callback` (`const NativeMethods::Callback*`; `nullptr` when not native or unbound).
-- **Field**: `owner`, `is_static`, name, descriptor, `Value value` (static storage), `slot`
-  (instance index).
-- **Heap**: owns all `Object`s via `unique_ptr`; `new_instance`, `new_primitive_array`,
+- **Field**: `owner`, `is_static`, name, descriptor, `type` (`Field::Type` parsed from the
+  descriptor: `Boolean`/`Byte`/`Char`/`Short`/`Int`/`Long`/`Float`/`Double`/`Reference`; drives the
+  typed pop in `putstatic`/`putfield`), `Value value` (static storage), `slot` (instance index).
+- **Heap**: owns all `Object`s via `unique_ptr`; `new_instance` (sizes `fields` to
+  `instance_field_count()` **and** seeds them via `Class::set_default_instance_field_values`),
+  `new_primitive_array`,
   `new_instance_array`, `new_interned_string(str)` (see [Strings](#string-modeling); dedupes via
   `string_objects_`), `class_object_for(Class&)` (lazily creates/caches one canonical
   `java/lang/Class` mirror per `Class`). Requires the String class registered via
@@ -222,16 +249,23 @@ build/                          # generated VS solution/projects + build/java_cl
   `rewind_pc()` (rewind pc to `last_pc_`, i.e. the start of the current instruction, for lazy class
   init), `pop_code_u8/u16/i32` (the `i32` reader backs `tableswitch`/`lookupswitch`),
   `push_stack`/`pop_stack`/`peek_stack(index = 0)` (depth-indexed from
-  top). Ctor is `explicit Frame(const Method&)`; it sizes `locals` to `max_locals`, reserves
+  top). **Typed accessors** (all throw `std::runtime_error` on a bounds/type mismatch, which is how
+  the loads/stores now assert slot types): `get_local_int32(index)`, `get_local_reference(index)`,
+  `set_local_int32(index, value)` (used by `iinc`; requires the slot to already hold an `int32_t`),
+  `pop_stack_int32()`, `pop_stack_int64()`, `pop_stack_float()`, `pop_stack_double()`,
+  `pop_stack_reference()`, `peek_stack_reference(index = 0)`. Ctor is
+  `explicit Frame(const Method&)`; it sizes `locals` to `max_locals`, reserves
   `max_stack`.
 - **Thread** (`thread.{hpp,cpp}`): a green thread = explicit JVM call stack. Owns
   `std::vector<Frame> frames_`; `current_frame()`, `frames()` (a read-only `std::span<const Frame>`
   over the whole stack, used by `Throwable.init` to capture a stack trace),
   `push_frame(method, span<const Value> args)`
   (lays `args` into locals via `arg_slot_widths`), `pop_frame()`, `is_terminated()`
-  (`frames_.empty()`). Also carries a single **pending exception** slot (`Object*`):
-  `set_pending_exception`/`pending_exception`/`has_pending_exception`/`clear_pending_exception`
-  (see [Exception handling](#exception-handling)). Because `Frame`s live in a `vector`,
+  (`frames_.empty()`). Also carries a single **pending exception** slot (`Object*`) and owns the
+  whole exception path: `throw_exception(VM&, class_name, optional<message>)` (allocate + capture a
+  stack trace + set pending), `set_pending_exception`, `has_pending_exception`, and
+  `dispatch_pending_exception(ClassLoader&)` (see [Exception handling](#exception-handling)).
+  Because `Frame`s live in a `vector`,
   `push_frame` can reallocate and invalidate a held `Frame&` — the interpreter re-fetches
   `current_frame()` each instruction, and init-triggering opcodes rewind pc *before* calling
   `ensure_initialized`. The `VM` owns `threads_` (a `vector<unique_ptr<Thread>>`) and round-robins
@@ -336,15 +370,40 @@ Loads: `iload` (0x15), `aload` (0x19), `iload_0..3` (0x1A–0x1D), `lload_0..3` 
 `aload_0..3` (0x2A–0x2D), `iaload` (0x2E), `aaload` (0x32), `baload` (0x33), `caload` (0x34),
 `saload` (0x35).
 Stores: `istore` (0x36), `lstore` (0x37), `astore` (0x3A), `istore_0..3` (0x3B–0x3E), `lstore_0..3`
-(0x3F–0x42), `astore_0..3` (0x4B–0x4E), `iastore` (0x4F), `aastore` (0x53, partial
+(0x3F–0x42), `astore_0..3` (0x4B–0x4E), `iastore` (0x4F), `lastore` (0x50), `aastore` (0x53, partial
 `ArrayStoreException`-style check), `bastore` (0x54), `castore` (0x55), `sastore` (0x56).
+
+**Local/stack typing:** the load/store opcodes no longer move raw `Value`s around — they go through
+the typed `Frame` accessors (`get_local_int32`/`get_local_reference`,
+`pop_stack_int32`/`pop_stack_int64`/`pop_stack_reference`), so a slot holding the wrong alternative
+(or an out-of-range index) throws `std::runtime_error` instead of silently propagating. The
+`iload_0..3`/`lload_0..3`/`aload_0..3` cases open-code the same check inline with per-opcode
+messages.
+**Array typing:** every `*aload`/`*astore` resolves its array via `Object::as_primitive_array()` /
+`as_instance_array()` and then asserts `PrimitiveArrayData::element_type` matches the opcode
+(`baload`/`bastore` accept `Byte` or `Boolean`), and raises a real `java/lang/NullPointerException`
+(with a message) on a null array reference via `Thread::throw_exception` (then `break`s out of the
+case). Narrowing stores **mask**: `bastore` uses `value & 0x1` for boolean arrays and `value & 0xFF`
+for byte arrays, `castore`/`sastore` use `value & 0xFFFF`; sign is restored on the way *out* by
+the storage type itself — byte arrays hold `int8_t` and short arrays `int16_t`, so `baload`/`saload`
+sign-extend while `caload` (char16) zero-extends. Natives that need a raw unsigned buffer out of a
+`byte[]` (`Image.createImage([BII)`, `RecordStore.addRecord`/`setRecord`) `reinterpret_cast` the
+`int8_t` data pointer, and `String.init([BII)V` masks each element back to `0..255`.
+**Field typing:** `putstatic`/`putfield` switch on `Field::type` and pop the matching alternative
+(`Boolean` masked to `0x1`); `getfield`/`putfield` resolve the receiver via `pop_stack_reference()`/
+`peek_stack_reference(1)` and raise a real `java/lang/NullPointerException` on null. A static/
+instance mismatch raises `java/lang/IncompatibleClassChangeError` instead of `std::runtime_error`.
+Instance field slots are pre-seeded with their JVM defaults at allocation time
+(`Class::set_default_instance_field_values`), so a field the constructor never assigns reads back
+as `0`/`null` rather than `monostate`.
 Stack/math: `pop` (0x57), `pop2` (0x58; pops one slot for a category-2 long/double top, else two),
 `dup` (0x59), `dup_x1` (0x5A; TODO
 comment about arbitrary-position insert), `dup2` (0x5C; both the category-2 long/double top and the
 two-slot category-1 forms), `iadd` (0x60), `ladd` (0x61), `isub` (0x64), `lsub` (0x65), `imul`
 (0x68), `idiv` (0x6C), `irem` (0x70), `ineg` (0x74), `ishl` (0x78), `ishr` (0x7A), `iushr` (0x7C),
-`iand` (0x7E), `land` (0x7F), `ior` (0x80), `ixor` (0x82), `lxor` (0x83), `iinc` (0x84), `i2l`
-(0x85), `i2b` (0x91), `i2c` (0x92), `i2s` (0x93), `lcmp` (0x94).
+`iand` (0x7E), `land` (0x7F), `ior` (0x80), `ixor` (0x82), `lxor` (0x83), `iinc` (0x84; via
+`Frame::set_local_int32`), `i2l` (0x85), `i2b` (0x91, sign-extends), `i2c` (0x92, zero-extends),
+`i2s` (0x93, sign-extends), `lcmp` (0x94).
 Branches: `ifeq` (0x99), `ifne` (0x9A), `iflt` (0x9B), `ifge` (0x9C), `ifgt` (0x9D), `ifle` (0x9E),
 `if_icmpeq` (0x9F), `if_icmpne` (0xA0), `if_icmplt` (0xA1), `if_icmpge` (0xA2), `if_icmpgt` (0xA3),
 `if_icmple` (0xA4), `goto` (0xA7), `ifnull` (0xC6), `ifnonnull` (0xC7).
@@ -353,7 +412,9 @@ read their table off the code stream, and jump relative to `last_pc()`.
 Returns: `ireturn` (0xAC), `lreturn` (0xAD), `areturn` (0xB0), `return` (0xB1). Returns are
 stackless: `pop_frame` then (for `ireturn`/`lreturn`/`areturn`) push the result onto the caller's
 stack; a `return` from a `<clinit>` frame marks its owner class `Initialized`. Returning from the
-outermost frame empties the thread's stack, terminating it.
+outermost frame empties the thread's stack, terminating it. `ireturn`/`lreturn`/`areturn` validate
+the frame's `Method::return_type` and `ireturn` narrows the result to it (boolean `& 0x1`, byte
+`int8_t`, char `& 0xFFFF`, short `int16_t`).
 Fields/calls: `getstatic` (0xB2), `putstatic` (0xB3), `getfield` (0xB4), `putfield` (0xB5),
 `invokevirtual` (0xB6) and `invokeinterface` (0xB9), both routed through the shared
 `virtual_dispatch` (walks `find_method` up the receiver's superclass chain; a null receiver raises a
@@ -378,22 +439,37 @@ Notes:
   pushes the heap `java/lang/Class` mirror.
 - The interpreter traces class loads (`ClassLoader`), frame pushes (`Thread`), and native calls
   (`invoke`) to stdout; it does **not** print a per-opcode/operand-stack trace.
-- Unknown opcodes throw `std::runtime_error`. VM-internal errors a real VM would surface as Java
-  exceptions (NPE, div-by-zero, ArrayStore, index OOB, missing field/method) are still thrown as
-  `std::runtime_error`; only explicit `athrow` (and a few natives) route through the Java exception
-  machinery below.
+- Unknown opcodes throw `std::runtime_error`. The faults that route through the Java exception
+  machinery below are: explicit `athrow` (including a null operand -> NPE), `idiv`/`irem`
+  division by zero -> `java/lang/ArithmeticException`, a null `invokevirtual`/`invokeinterface`
+  receiver -> NPE, a null array reference in every `*aload`/`*astore` -> NPE, a null receiver in
+  `getfield`/`putfield` -> NPE, a static/instance field mismatch in
+  `getstatic`/`putstatic`/`getfield`/`putfield` -> `java/lang/IncompatibleClassChangeError`, and a
+  few natives. Still raw `std::runtime_error`: ArrayStore, index out of bounds, wrong array element
+  type, wrong local/stack slot type, missing field/method, `arraylength`/`monitorenter`/
+  `monitorexit` on null.
+- `arraylength`, `newarray`, `anewarray`, `multianewarray`, `checkcast`, `athrow`, `ifnull`/
+  `ifnonnull` and the monitor opcodes still use raw `std::get<Object*>`/`std::get<int32_t>` rather
+  than the typed `Frame` accessors.
 
 ### Exception handling
-A bytecode-visible exception path exists (thrown values, handler-table dispatch), but VM-internal
-faults do **not** use it:
+The whole exception path now lives on `Thread` (`throw_exception` + `dispatch_pending_exception`);
+`Interpreter` only calls into it:
 - `Thread` carries one **pending exception** slot (`Object*`). `athrow` pops a reference and calls
-  `set_pending_exception` (null reference -> `std::runtime_error`); the interpreter itself raises a
-  VM-synthesized `java/lang/NullPointerException` on a null `invokevirtual`/`invokeinterface`
-  receiver; and some natives set it directly (e.g. `RecordStore.openRecordStore` raises
-  `RecordStoreNotFoundException`; `ResourceInputStream.init` raises `java/io/IOException` when the
-  resource fails to load).
+  `set_pending_exception` (a null operand instead raises an NPE via `throw_exception` and `break`s);
+  the interpreter and the natives synthesize VM-level exceptions through
+  `Thread::throw_exception(VM&, class_name, optional<message>)` — used for `idiv`/`irem` by zero
+  (`ArithmeticException`), a null `invokevirtual`/`invokeinterface` receiver, a null array reference
+  in every `*aload`/`*astore`, a null receiver in `getfield`/`putfield`, a static/instance field
+  mismatch (`IncompatibleClassChangeError`), `RecordStore.openRecordStore`
+  (`RecordStoreNotFoundException`) and `ResourceInputStream.init` (`java/io/IOException`).
+- `Thread::throw_exception` loads the named class, `Heap::new_instance`s it, writes an interned
+  message String into `fields[0]` when a message is given, captures a stack trace into a
+  `ThrowableNativeData` payload (same walk as the `Throwable.init()V` native: skip frames whose
+  owner `is_subclass_of(Throwable)`), and sets the pending slot. It does **not** run the Java
+  constructor, so `fields[0]` only happens to be `Throwable.message` (slot 0 of the root class).
 - After **every** dispatched instruction `Interpreter::run` checks `thread.has_pending_exception()`
-  and, if set, calls `dispatch_pending_exception(thread)`.
+  and, if set, calls `thread.dispatch_pending_exception(vm_.class_loader())`.
 - `dispatch_pending_exception` (returns `bool`) walks the frame stack from the top: for the current
   frame it scans
   `method().exception_table` for an entry whose `[start_pc, end_pc)` covers `frame.last_pc()` and
@@ -401,19 +477,24 @@ faults do **not** use it:
   class is resolved and matched via `exc_class.is_subclass_of(handler_type)`). On a match it clears
   the operand stack, pushes the exception, `set_pc(handler_pc)`, clears the pending slot, and
   returns `true`. On no match it `pop_frame`s and continues outward.
-- If the stack drains with no handler, `dispatch_pending_exception` prints `Uncought exception:
-  <name>` plus one `  at <owner>.<name><descriptor>` line per captured
-  `ThrowableNativeData::stack_trace` element to **stderr**, then returns `false`. `Interpreter::run`
+- If the stack drains with no handler, `dispatch_pending_exception` prints `Uncaught exception:
+  <name>`, then `: <message>` when the instance's `fields[0]` holds a non-null String, plus one
+  `  at <owner>.<name><descriptor>` line per captured `ThrowableNativeData::stack_trace` element to
+  **stderr**, then returns `false`. `Interpreter::run`
   returns early on `false` (abandoning the thread with its frames intact), and `VM::run` also
   returns as soon as a thread still `has_pending_exception()` after its quantum — so an uncaught
   exception terminates the VM loop (and, via the `main.cpp` `finished` flag, the window loop) rather
   than throwing a C++ `std::runtime_error`.
-- Caveats: exception *object* state is still limited — only a method-level `stack_trace` (no bci /
-  line numbers) is captured, and the message is whatever the Java ctor stored; superinterface
-  handler types are matched only through `super_`
-  (`is_subclass_of` walks the superclass chain, not interfaces); there is no `NoClassDefFoundError`
-  or VM-synthesized `ArithmeticException` (only the null virtual-call receiver NPE above is
-  synthesized).
+- Caveats: the uncaught printer assumes `fields[0]` is the `Throwable.message` String and
+  unconditionally `std::get<ThrowableNativeData>`s the payload — safe now that both
+  `Thread::throw_exception` and the `Throwable.init()V` native attach one, but a `Throwable`
+  allocated by some other path (e.g. a native doing a bare `Heap::new_instance`) would still die
+  with `std::bad_variant_access`; without a message the class-name line is not newline-terminated,
+  so the first `at ...` line runs into it. Exception *object* state is otherwise limited — only a
+  method-level `stack_trace` (no bci / line numbers) is captured, and the message is whatever the
+  Java ctor stored; superinterface handler types are matched only through `super_`
+  (`is_subclass_of` walks the superclass chain, not interfaces); there is no `NoClassDefFoundError`,
+  `NegativeArraySizeException`, `ArrayIndexOutOfBoundsException` or `ArrayStoreException`.
 
 ### Native callbacks
 Native bindings live in `NativeMethods` (`native_methods.{hpp,cpp}`). The `VM` owns one instance
@@ -518,21 +599,30 @@ in an anonymous namespace, named after their fully-qualified Java method. Regist
   `<clinit>` is rejected at parse time (`Class` throws). `VM::run`'s bootstrap dereferences
   `find_method("<init>"/"startApp", "()V")` without a null check.
 - **Type checks not enforced:** `checkcast` resolves its target but performs no check; there is no
-  `instanceof`. `aastore` does a partial element-type check.
+  `instanceof`. `aastore` does a partial element-type check. Local/operand slot types and array
+  element types *are* now asserted by the typed `Frame`/`Object` accessors, but the failure mode is
+  `std::runtime_error`, not a `VerifyError`.
 - **`invokespecial` `ACC_SUPER` unimplemented** (throws). `invokeinterface` *is* implemented
   (backed by `resolve_interface_method` + `RuntimeInterfaceMethodRefInfo`).
 - **Constant pool coverage is partial:** `Float` (tag 4) and `Double` (tag 6) are not parsed and
   throw "Unsupported constant pool tag". `get_constant` only returns Integer/Long.
 - **Exceptions are partial:** `athrow` and `Code` `exception_table` handler dispatch work (see
-  [Exception handling](#exception-handling)); `Throwable` now captures a method-level stack trace
-  (via the `Throwable.init()V` native) and an uncaught exception prints `Uncought exception: <name>`
-  plus one `at <owner>.<name><descriptor>` line per frame to stderr and cleanly terminates the VM
-  loop (no longer a C++ `std::runtime_error`). Still limited: the trace has no bci/line numbers,
-  handler matching walks only the superclass chain (not
-  interfaces), and most VM-internal faults (div-by-zero, ArrayStore, index OOB, missing
-  method/field) still throw `std::runtime_error` instead of Java exceptions — the one exception is a
-  null `invokevirtual`/`invokeinterface` receiver, which raises a real `java/lang/NullPointerException`.
-  No `NoSuchMethodError`/`AbstractMethodError` modeling (the printed label is misspelled "Uncought").
+  [Exception handling](#exception-handling)); `Throwable` captures a method-level stack trace and an
+  uncaught exception prints `Uncaught exception: <name>` (plus `: <message>` and one
+  `at <owner>.<name><descriptor>` line per frame) to stderr and cleanly terminates the VM loop (not
+  a C++ `std::runtime_error`). `Thread::throw_exception` synthesizes VM-level exceptions
+  (`ArithmeticException` on `idiv`/`irem` by zero, NPE for a null virtual receiver / null array
+  reference / null `getfield`/`putfield` receiver, `IncompatibleClassChangeError` on a static vs.
+  instance field mismatch) and now attaches a `ThrowableNativeData` stack trace itself, so the
+  uncaught printer no longer hits `std::bad_variant_access` — but it still skips the Java ctor and
+  blind-writes the message into `fields[0]`, assuming `Throwable.message` is slot 0. **Several of
+  the class names it throws (`java/lang/ArithmeticException`,
+  `java/lang/IncompatibleClassChangeError`) have no `java_classes/` source yet, so raising one
+  fails to load the class.** Still limited: the trace has no bci/line numbers, handler matching
+  walks only the superclass chain (not interfaces), and the remaining VM-internal faults
+  (ArrayStore, index OOB, wrong array element type, wrong slot type, missing method/field,
+  `arraylength`/`monitorenter`/`monitorexit` on null) throw `std::runtime_error`. No
+  `NoSuchMethodError`/`AbstractMethodError` modeling.
 - **No garbage collection;** the heap only grows.
 - **Framebuffer presentation is wired up but rough.** `Display::flush()` (JVM thread, via the
   `Canvas.flush()` native at the end of `serviceRepaints()`) hands the framebuffer to
@@ -548,11 +638,15 @@ in an anonymous namespace, named after their fully-qualified Java method. Regist
   `java/lang/System.{identityHashCode,exit}`, `java/lang/Class.isInterface`. The
   `java/lang/String.indexOf(II)I` binding is registered but `String.java` declares no matching
   method, so it is dead. (`System.gc` is a Java-level no-op stub, not native.)
-- **The javac step compiles the 41 listed sources.** There is no vendored `.class` pool, so any
-  standard class not yet ported to `java_classes/` (the rest of `java/io/*` such as `InputStream`,
-  and `java/util/*`) is simply missing until it is added as a `.java` source or provided on the
-  runtime classpath. The MIDlet data (`gothic3thebeginning/`) is external and never committed;
-  `main.cpp` hardcodes it as the default classpath entry for now.
+- **The javac step compiles, but against the host JDK.** `java_classes/CMakeLists.txt` now lists all
+  54 sources (the duplicate `java/io/OutputStream` was replaced by `java/io/DataOutput.java`) and
+  the `java_classes` target builds. Because no `-bootclasspath` is passed, sources referencing
+  classes with no `java_classes/` source (`IndexOutOfBoundsException`, `IllegalArgumentException`)
+  still compile — they only fail at runtime when the `ClassLoader` cannot find them. There is no
+  vendored `.class` pool, so any standard class not yet ported to `java_classes/` is simply missing
+  until it is added as a `.java` source or provided on the runtime classpath. The MIDlet data
+  (`gothic3thebeginning/`) is external and never committed; `main.cpp` hardcodes it as the default
+  classpath entry for now.
 - **Dead / TODO code:** `decode_modified_utf8` in `class_file.cpp` is defined but unused;
   `Class::resolve_constant` has an unreachable fallback block after its `std::visit` return; the
   `javax_microedition_lcdui_Canvas_repaint`/`serviceRepaints` native functions are still defined

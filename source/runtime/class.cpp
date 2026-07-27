@@ -67,6 +67,49 @@ Value default_field_value(std::string_view descriptor) {
     return static_cast<int32_t>(0);
 }
 
+Field::Type parse_field_type(std::string_view descriptor) {
+    if (descriptor.empty()) {
+        throw std::runtime_error("Field: empty descriptor");
+    }
+    switch (descriptor.front()) {
+    case 'Z': return Field::Type::Boolean;
+    case 'B': return Field::Type::Byte;
+    case 'C': return Field::Type::Char;
+    case 'S': return Field::Type::Short;
+    case 'I': return Field::Type::Int;
+    case 'J': return Field::Type::Long;
+    case 'F': return Field::Type::Float;
+    case 'D': return Field::Type::Double;
+    case 'L':
+    case '[': return Field::Type::Reference;
+    default:
+        throw std::runtime_error("Field: unknown type in descriptor: " + std::string(descriptor));
+    }
+}
+
+Method::ReturnType parse_return_type(std::string_view descriptor) {
+    if (descriptor.empty()) {
+        throw std::runtime_error("Method: empty descriptor");
+    }
+    descriptor = descriptor.substr(descriptor.find_last_of(')') + 1); // skip parameters
+
+    switch (descriptor.front()) {
+    case 'V': return Method::ReturnType::Void;
+    case 'Z': return Method::ReturnType::Boolean;
+    case 'B': return Method::ReturnType::Byte;
+    case 'C': return Method::ReturnType::Char;
+    case 'S': return Method::ReturnType::Short;
+    case 'I': return Method::ReturnType::Int;
+    case 'J': return Method::ReturnType::Long;
+    case 'F': return Method::ReturnType::Float;
+    case 'D': return Method::ReturnType::Double;
+    case 'L':
+    case '[': return Method::ReturnType::Reference;
+    default:
+        throw std::runtime_error("Method: unknown return type in descriptor: " + std::string(descriptor));
+    }
+}
+
 }
 
 Class::Class(const char* filename, ClassLoader& class_loader) :
@@ -123,6 +166,7 @@ Class::Class(const char* filename, ClassLoader& class_loader) :
         field.is_static = (field_info.access_flags & ACC_STATIC) != 0;
         field.name = class_file_->constant_pool_utf8(field_info.name_index);
         field.descriptor = class_file_->constant_pool_utf8(field_info.descriptor_index);
+        field.type = parse_field_type(field.descriptor);
         if (field.is_static) {
             field.value = default_field_value(field.descriptor);
         }
@@ -139,6 +183,7 @@ Class::Class(const char* filename, ClassLoader& class_loader) :
         Method method{ .owner = *this };
         method.name = class_file_->constant_pool_utf8(method_info.name_index);
         method.descriptor = class_file_->constant_pool_utf8(method_info.descriptor_index);
+        method.return_type = parse_return_type(method.descriptor);
         method.is_static = (method_info.access_flags & ACC_STATIC) != 0;
         method.is_native = (method_info.access_flags & ACC_NATIVE) != 0;
         method.is_class_initializer =
@@ -176,6 +221,18 @@ Class::Class(std::string name, Class* component_type) :
     is_interface_(false),
     this_name_(std::move(name)),
     component_type_(component_type) {}
+
+void Class::set_default_instance_field_values(std::vector<Value>& fields) const {
+    if (super_) {
+        super_->set_default_instance_field_values(fields);
+    }
+
+    for (const auto& field : fields_) {
+        if (!field.is_static) {
+            fields[field.slot] = default_field_value(field.descriptor);
+        }
+    }
+}
 
 void Class::ensure_initialized(Thread& thread) {
     switch (init_state_) {

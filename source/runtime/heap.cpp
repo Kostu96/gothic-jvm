@@ -1,5 +1,7 @@
 #include "runtime/heap.hpp"
 
+#include "runtime/class.hpp"
+
 #include <stdexcept>
 #include <utility>
 
@@ -8,6 +10,7 @@ Object* Heap::new_instance(Class& type) {
 
     auto& data = std::get<InstanceData>(instance->data);
     data.fields.resize(type.instance_field_count());
+    type.set_default_instance_field_values(data.fields);
 
     Object* reference = instance.get();
     objects_.push_back(std::move(instance));

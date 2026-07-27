@@ -113,232 +113,387 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
         } break;
         case op_iload: {
             auto index = frame.pop_code_u8();
-            frame.push_stack(frame.locals()[index]);
+            auto value = frame.get_local_int32(index);
+            frame.push_stack(value);
         } break;
 
         case op_aload: {
             auto index = frame.pop_code_u8();
-            frame.push_stack(frame.locals()[index]);
+            auto value = frame.get_local_reference(index);
+            frame.push_stack(value);
         } break;
         case op_iload_0: {
-            frame.push_stack(frame.locals()[0]);
+            if (0 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("iload_0: local variable index 0 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<int32_t>(&frame.locals()[0]);
+            if (!value) {
+                throw std::runtime_error(std::format("iload_0: local variable at index 0 is not an int32_t"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_iload_1: {
-            frame.push_stack(frame.locals()[1]);
+            if (1 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("iload_1: local variable index 1 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<int32_t>(&frame.locals()[1]);
+            if (!value) {
+                throw std::runtime_error(std::format("iload_1: local variable at index 1 is not an int32_t"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_iload_2: {
-            frame.push_stack(frame.locals()[2]);
+            if (2 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("iload_2: local variable index 2 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<int32_t>(&frame.locals()[2]);
+            if (!value) {
+                throw std::runtime_error(std::format("iload_2: local variable at index 2 is not an int32_t"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_iload_3: {
-            frame.push_stack(frame.locals()[3]);
+            if (3 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("iload_3: local variable index 3 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<int32_t>(&frame.locals()[3]);
+            if (!value) {
+                throw std::runtime_error(std::format("iload_3: local variable at index 3 is not an int32_t"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_lload_0: {
-            frame.push_stack(frame.locals()[0]);
+            if (0 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("lload_0: local variable index 0 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<int64_t>(&frame.locals()[0]);
+            if (!value) {
+                throw std::runtime_error(std::format("lload_0: local variable at index 0 is not an int64_t"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_lload_1: {
-            frame.push_stack(frame.locals()[1]);
+            if (1 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("lload_1: local variable index 1 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<int64_t>(&frame.locals()[1]);
+            if (!value) {
+                throw std::runtime_error(std::format("lload_1: local variable at index 1 is not an int64_t"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_lload_2: {
-            frame.push_stack(frame.locals()[2]);
+            if (2 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("lload_2: local variable index 2 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<int64_t>(&frame.locals()[2]);
+            if (!value) {
+                throw std::runtime_error(std::format("lload_2: local variable at index 2 is not an int64_t"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_lload_3: {
-            frame.push_stack(frame.locals()[3]);
+            if (3 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("lload_3: local variable index 3 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<int64_t>(&frame.locals()[3]);
+            if (!value) {
+                throw std::runtime_error(std::format("lload_3: local variable at index 3 is not an int64_t"));
+            }
+            frame.push_stack(*value);
         } break;
 
         case op_aload_0: {
-            frame.push_stack(frame.locals()[0]);
+            if (0 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("aload_0: local variable index 0 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<Object*>(&frame.locals()[0]);
+            if (!value) {
+                throw std::runtime_error(std::format("aload_0: local variable at index 0 is not an Object*"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_aload_1: {
-            frame.push_stack(frame.locals()[1]);
+            if (1 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("aload_1: local variable index 1 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<Object*>(&frame.locals()[1]);
+            if (!value) {
+                throw std::runtime_error(std::format("aload_1: local variable at index 1 is not an Object*"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_aload_2: {
-            frame.push_stack(frame.locals()[2]);
+            if (2 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("aload_2: local variable index 2 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<Object*>(&frame.locals()[2]);
+            if (!value) {
+                throw std::runtime_error(std::format("aload_2: local variable at index 2 is not an Object*"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_aload_3: {
-            frame.push_stack(frame.locals()[3]);
+            if (3 >= frame.locals().size()) {
+                throw std::runtime_error(std::format("aload_3: local variable index 3 out of bounds (max {})", frame.locals().size() - 1));
+            }
+            auto value = std::get_if<Object*>(&frame.locals()[3]);
+            if (!value) {
+                throw std::runtime_error(std::format("aload_3: local variable at index 3 is not an Object*"));
+            }
+            frame.push_stack(*value);
         } break;
         case op_iaload: {
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<PrimitiveArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("caload: object is not an array reference");
+            auto index = frame.pop_stack_int32();
+
+            auto reference = frame.pop_stack_reference();
+            if (reference == nullptr) {
+                auto message = std::format("iaload: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            frame.push_stack(array->get(index));
+
+            auto& array = reference->as_primitive_array();
+            if (array.element_type != PrimitiveArrayData::ElementType::Int) {
+                throw std::runtime_error("iaload: array is not of type int");
+            }
+
+            frame.push_stack(array.get(index));
         } break;
 
         case op_aaload: {
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<InstanceArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("aaload: object is not an array reference");
+            auto index = frame.pop_stack_int32();
+
+            auto reference = frame.pop_stack_reference();
+            if (reference == nullptr) {
+                auto message = std::format("aaload: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            frame.push_stack(array->elements[index]);
+
+            auto& array = reference->as_instance_array();
+
+            frame.push_stack(array.elements[index]);
         } break;
         case op_baload: {
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<PrimitiveArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("baload: object is not an array reference");
+            auto index = frame.pop_stack_int32();
+            auto reference = frame.pop_stack_reference();
+
+            if (reference == nullptr) {
+                auto message = std::format("baload: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            frame.push_stack(array->get(index));
+
+            auto& array = reference->as_primitive_array();
+            if (array.element_type != PrimitiveArrayData::ElementType::Byte && array.element_type != PrimitiveArrayData::ElementType::Boolean) {
+                throw std::runtime_error("baload: array is not of type byte or boolean");
+            }
+
+            frame.push_stack(array.get(index));
         } break;
         case op_caload: {
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<PrimitiveArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("caload: object is not an array reference");
+            auto index = frame.pop_stack_int32();
+            auto reference = frame.pop_stack_reference();
+
+            if (reference == nullptr) {
+                auto message = std::format("caload: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            frame.push_stack(array->get(index));
+
+            auto& array = reference->as_primitive_array();
+            if (array.element_type != PrimitiveArrayData::ElementType::Char) {
+                throw std::runtime_error("caload: array is not of type char");
+            }
+
+            frame.push_stack(array.get(index));
         } break;
         case op_saload: {
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<PrimitiveArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("saload: object is not an array reference");
+            auto index = frame.pop_stack_int32();
+            auto reference = frame.pop_stack_reference();
+
+            if (reference == nullptr) {
+                auto message = std::format("saload: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            frame.push_stack(array->get(index));
+
+            auto& array = reference->as_primitive_array();
+            if (array.element_type != PrimitiveArrayData::ElementType::Short) {
+                throw std::runtime_error("saload: array is not of type short");
+            }
+
+            frame.push_stack(array.get(index));
         } break;
         case op_istore: {
             auto index = frame.pop_code_u8();
-            frame.locals()[index] = frame.pop_stack();
+            frame.locals()[index] = frame.pop_stack_int32();
         } break;
         case op_lstore: {
             auto index = frame.pop_code_u8();
-            frame.locals()[index] = frame.pop_stack();
+            frame.locals()[index] = frame.pop_stack_int64();
         } break;
 
         case op_astore: {
             auto index = frame.pop_code_u8();
-            frame.locals()[index] = frame.pop_stack();
+            frame.locals()[index] = frame.pop_stack_reference();
         } break;
         case op_istore_0: {
-            frame.locals()[0] = frame.pop_stack();
+            frame.locals()[0] = frame.pop_stack_int32();
         } break;
         case op_istore_1: {
-            frame.locals()[1] = frame.pop_stack();
+            frame.locals()[1] = frame.pop_stack_int32();
         } break;
         case op_istore_2: {
-            frame.locals()[2] = frame.pop_stack();
+            frame.locals()[2] = frame.pop_stack_int32();
         } break;
         case op_istore_3: {
-            frame.locals()[3] = frame.pop_stack();
+            frame.locals()[3] = frame.pop_stack_int32();
         } break;
         case op_lstore_0: {
-            frame.locals()[0] = frame.pop_stack();
+            frame.locals()[0] = frame.pop_stack_int64();
         } break;
         case op_lstore_1: {
-            frame.locals()[1] = frame.pop_stack();
+            frame.locals()[1] = frame.pop_stack_int64();
         } break;
         case op_lstore_2: {
-            frame.locals()[2] = frame.pop_stack();
+            frame.locals()[2] = frame.pop_stack_int64();
         } break;
         case op_lstore_3: {
-            frame.locals()[3] = frame.pop_stack();
+            frame.locals()[3] = frame.pop_stack_int64();
         } break;
 
         case op_astore_0: {
-            auto value = std::get<Object*>(frame.pop_stack());
-            frame.locals()[0] = value;
+            frame.locals()[0] = frame.pop_stack_reference();
         } break;
         case op_astore_1: {
-            auto value = std::get<Object*>(frame.pop_stack());
-            frame.locals()[1] = value;
+            frame.locals()[1] = frame.pop_stack_reference();
         } break;
         case op_astore_2: {
-            auto value = std::get<Object*>(frame.pop_stack());
-            frame.locals()[2] = value;
+            frame.locals()[2] = frame.pop_stack_reference();
         } break;
         case op_astore_3: {
-            auto value = std::get<Object*>(frame.pop_stack());
-            frame.locals()[3] = value;
+            frame.locals()[3] = frame.pop_stack_reference();
         } break;
         case op_iastore: {
-            auto value = std::get<int32_t>(frame.pop_stack());
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<PrimitiveArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("iastore: object is not an array reference");
+            auto value = frame.pop_stack_int32();
+            auto index = frame.pop_stack_int32();
+
+            auto reference = frame.pop_stack_reference();
+            if (reference == nullptr) {
+                auto message = std::format("iastore: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            array->set(index, value);
+
+            auto& array = reference->as_primitive_array();
+            if (array.element_type != PrimitiveArrayData::ElementType::Int) {
+                throw std::runtime_error("iastore: array is not of type int");
+            }
+
+            array.set(index, value);
         } break;
         case op_lastore: {
-            auto value = std::get<int64_t>(frame.pop_stack());
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<PrimitiveArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("lastore: object is not an array reference");
+            auto value = frame.pop_stack_int64();
+            auto index = frame.pop_stack_int32();
+
+            auto reference = frame.pop_stack_reference();
+            if (reference == nullptr) {
+                auto message = std::format("lastore: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            array->set(index, value);
+
+            auto& array = reference->as_primitive_array();
+            if (array.element_type != PrimitiveArrayData::ElementType::Long) {
+                throw std::runtime_error("lastore: array is not of type long");
+            }
+
+            array.set(index, value);
         } break;
         
         case op_aastore: {
-            auto object = std::get<Object*>(frame.pop_stack());
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<InstanceArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("aastore: object is not an array reference");
+            auto object = frame.pop_stack_reference();
+            auto index = frame.pop_stack_int32();
+
+            auto reference = frame.pop_stack_reference();
+            if (reference == nullptr) {
+                auto message = std::format("aastore: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
+
+            auto& array = reference->as_instance_array();
             if (object != nullptr) {
                 if (auto* instance = std::get_if<InstanceData>(&object->data)) {
-                    if (&instance->type != &array->element_type) {
-                        // In a complete VM this would raise ArrayStoreException.
+                    if (&instance->type != &array.element_type) {
+                        // In a complete VM this would raise ArrayStoreException and do proper asignability check.
                         throw std::runtime_error("aastore: object is not an instance of the array's element type");
                     }
                 }
             }
-            array->elements[index] = object;
+
+            array.elements[index] = object;
         } break;
         case op_bastore: {
-            auto value = std::get<int32_t>(frame.pop_stack());
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<PrimitiveArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("bastore: object is not an array reference");
+            auto value = frame.pop_stack_int32();
+            auto index = frame.pop_stack_int32();
+
+            auto reference = frame.pop_stack_reference();
+            if (reference == nullptr) {
+                auto message = std::format("bastore: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            const auto element = static_cast<int32_t>(static_cast<int8_t>(value)); // byte is 8-bit
-            array->set(index, element);
+
+            auto& array = reference->as_primitive_array();
+            if (array.element_type != PrimitiveArrayData::ElementType::Byte &&
+                array.element_type != PrimitiveArrayData::ElementType::Boolean) {
+                throw std::runtime_error("bastore: array is not of type byte or boolean");
+            }
+
+            const auto element = static_cast<int32_t>(value &
+                (array.element_type == PrimitiveArrayData::ElementType::Boolean ? 0x1 : 0xFF));
+            array.set(index, element);
         } break;
         case op_castore: {
-            auto value = std::get<int32_t>(frame.pop_stack());
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<PrimitiveArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("castore: object is not an array reference");
+            auto value = frame.pop_stack_int32();
+            auto index = frame.pop_stack_int32();
+
+            auto reference = frame.pop_stack_reference();
+            if (reference == nullptr) {
+                auto message = std::format("castore: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            const auto element = static_cast<int32_t>(static_cast<uint16_t>(value)); // char is 16-bit
-            array->set(index, element);
+
+            auto& array = reference->as_primitive_array();
+            if (array.element_type != PrimitiveArrayData::ElementType::Char) {
+                throw std::runtime_error("castore: array is not of type char");
+            }
+
+            const auto element = static_cast<int32_t>(value & 0xFFFF);
+            array.set(index, element);
         } break;
         case op_sastore: {
-            auto value = std::get<int32_t>(frame.pop_stack());
-            auto index = std::get<int32_t>(frame.pop_stack());
-            auto* reference = std::get<Object*>(frame.pop_stack());
-            auto* array = reference ? std::get_if<PrimitiveArrayData>(&reference->data) : nullptr;
-            if (array == nullptr) {
-                // In a complete VM a null reference would raise NullPointerException.
-                throw std::runtime_error("sastore: object is not an array reference");
+            auto value = frame.pop_stack_int32();
+            auto index = frame.pop_stack_int32();
+
+            auto reference = frame.pop_stack_reference();
+            if (reference == nullptr) {
+                auto message = std::format("sastore: null reference for index {}", index);
+                thread.throw_exception(vm_, "java/lang/NullPointerException", message);
+                break;
             }
-            const auto element = static_cast<int32_t>(static_cast<int16_t>(value)); // short is 16-bit
-            array->set(index, element);
+
+            auto& array = reference->as_primitive_array();
+            if (array.element_type != PrimitiveArrayData::ElementType::Short) {
+                throw std::runtime_error("sastore: array is not of type short");
+            }
+
+            const auto element = static_cast<int32_t>(value & 0xFFFF);
+            array.set(index, element);
         } break;
         case op_pop: {
             frame.pop_stack();
@@ -374,216 +529,216 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
         } break;
 
         case op_iadd: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             frame.push_stack(value1 + value2);
         } break;
         case op_ladd: {
-            auto value2 = std::get<int64_t>(frame.pop_stack());
-            auto value1 = std::get<int64_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int64();
+            auto value1 = frame.pop_stack_int64();
             frame.push_stack(value1 + value2);
         } break;
 
         case op_isub: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             frame.push_stack(value1 - value2);
         } break;
         case op_lsub: {
-            auto value2 = std::get<int64_t>(frame.pop_stack());
-            auto value1 = std::get<int64_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int64();
+            auto value1 = frame.pop_stack_int64();
             frame.push_stack(value1 - value2);
         } break;
 
         case op_imul: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             frame.push_stack(value1 * value2);
         } break;
 
         case op_idiv: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             if (value2 == 0) {
-                // In a complete VM this would raise ArithmeticException.
-                throw std::runtime_error("idiv: division by zero");
+                thread.throw_exception(vm_, "java/lang/ArithmeticException", "division by zero");
+                break;
             }
             frame.push_stack(value1 / value2);
         } break;
 
         case op_irem: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             if (value2 == 0) {
-                // In a complete VM this would raise ArithmeticException.
-                throw std::runtime_error("irem: division by zero");
+                thread.throw_exception(vm_, "java/lang/ArithmeticException", "division by zero");
+                break;
             }
             frame.push_stack(value1 % value2);
         } break;
 
         case op_ineg: {
-            auto value = std::get<int32_t>(frame.pop_stack());
+            auto value = frame.pop_stack_int32();
             frame.push_stack(-value);
         } break;
 
         case op_ishl: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             frame.push_stack(value1 << (value2 & 0x1F));
         } break;
 
         case op_ishr: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             frame.push_stack(value1 >> (value2 & 0x1F));
         } break;
 
         case op_iushr: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             frame.push_stack(static_cast<int32_t>(static_cast<uint32_t>(value1) >> (value2 & 0x1F)));
         } break;
 
         case op_iand: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             frame.push_stack(value1 & value2);
         } break;
         case op_land: {
-            auto value2 = std::get<int64_t>(frame.pop_stack());
-            auto value1 = std::get<int64_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int64();
+            auto value1 = frame.pop_stack_int64();
             frame.push_stack(value1 & value2);
         } break;
         case op_ior: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             frame.push_stack(value1 | value2);
         } break;
 
         case op_ixor: {
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             frame.push_stack(value1 ^ value2);
         } break;
         case op_lxor: {
-            auto value2 = std::get<int64_t>(frame.pop_stack());
-            auto value1 = std::get<int64_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int64();
+            auto value1 = frame.pop_stack_int64();
             frame.push_stack(value1 ^ value2);
         } break;
         case op_iinc: {
             auto index = frame.pop_code_u8();
             auto constant = static_cast<int8_t>(frame.pop_code_u8());
-            frame.locals()[index] = std::get<int32_t>(frame.locals()[index]) + constant;
+            frame.set_local_int32(index, frame.get_local_int32(index) + constant);
         } break;
         case op_i2l: {
-            auto value = std::get<int32_t>(frame.pop_stack());
+            auto value = frame.pop_stack_int32();
             frame.push_stack(static_cast<int64_t>(value));
         } break;
 
         case op_i2b: {
-            auto value = std::get<int32_t>(frame.pop_stack());
-            frame.push_stack(static_cast<int32_t>(static_cast<int8_t>(value)));
+            auto value = frame.pop_stack_int32();
+            frame.push_stack(static_cast<int32_t>(static_cast<int8_t>(value))); // signed narrowing
         } break;
         case op_i2c: {
-            auto value = std::get<int32_t>(frame.pop_stack());
-            frame.push_stack(static_cast<int32_t>(static_cast<uint16_t>(value)));
+            auto value = frame.pop_stack_int32();
+            frame.push_stack(static_cast<int32_t>(value & 0xFFFF)); // char is unsigned
         } break;
         case op_i2s: {
-            auto value = std::get<int32_t>(frame.pop_stack());
-            frame.push_stack(static_cast<int32_t>(static_cast<int16_t>(value)));
+            auto value = frame.pop_stack_int32();
+            frame.push_stack(static_cast<int32_t>(static_cast<int16_t>(value))); // signed narrowing
         } break;
         case op_lcmp: {
-            auto value2 = std::get<int64_t>(frame.pop_stack());
-            auto value1 = std::get<int64_t>(frame.pop_stack());
-            frame.push_stack((value1 > value2) - (value1 < value2));
+            auto value2 = frame.pop_stack_int64();
+            auto value1 = frame.pop_stack_int64();
+            frame.push_stack(static_cast<int32_t>((value1 > value2) - (value1 < value2)));
         } break;
 
         case op_ifeq: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value = std::get<int32_t>(frame.pop_stack());
+            auto value = frame.pop_stack_int32();
             if (value == 0) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_ifne: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value = std::get<int32_t>(frame.pop_stack());
+            auto value = frame.pop_stack_int32();
             if (value != 0) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_iflt: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value = std::get<int32_t>(frame.pop_stack());
+            auto value = frame.pop_stack_int32();
             if (value < 0) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_ifge: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value = std::get<int32_t>(frame.pop_stack());
+            auto value = frame.pop_stack_int32();
             if (value >= 0) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_ifgt: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value = std::get<int32_t>(frame.pop_stack());
+            auto value = frame.pop_stack_int32();
             if (value > 0) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_ifle: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value = std::get<int32_t>(frame.pop_stack());
+            auto value = frame.pop_stack_int32();
             if (value <= 0) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_if_icmpeq: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             if (value1 == value2) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_if_icmpne: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             if (value1 != value2) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_if_icmplt: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             if (value1 < value2) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_if_icmpge: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             if (value1 >= value2) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_if_icmpgt: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             if (value1 > value2) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
         } break;
         case op_if_icmple: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
-            auto value2 = std::get<int32_t>(frame.pop_stack());
-            auto value1 = std::get<int32_t>(frame.pop_stack());
+            auto value2 = frame.pop_stack_int32();
+            auto value1 = frame.pop_stack_int32();
             if (value1 <= value2) {
                 frame.branch(offset - 3); // -3 to account for the size of the instruction itself
             }
@@ -604,7 +759,7 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             for (int32_t& offset : offsets) {
                 offset = frame.pop_code_i32();
             }
-            auto index = std::get<int32_t>(frame.pop_stack());
+            auto index = frame.pop_stack_int32();
             if (index < low || index > high) {
                 frame.set_pc(frame.last_pc() + def);
             }
@@ -622,7 +777,7 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
                 match = frame.pop_code_i32();
                 offset = frame.pop_code_i32();
             }
-            auto key = std::get<int32_t>(frame.pop_stack());
+            auto key = frame.pop_stack_int32();
             auto it = std::find_if(pairs.begin(), pairs.end(), [key](const auto& pair) { return pair.first == key; });
             if (it != pairs.end()) {
                 frame.set_pc(frame.last_pc() + it->second);
@@ -635,7 +790,17 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             if (frame.operand_stack().size() != 1) {
                 throw std::runtime_error("ireturn: operand stack should have exactly one value");
             }
-            Value ret = frame.pop_stack();
+            auto ret = frame.pop_stack_int32();
+            switch (thread.current_frame().method().return_type) {
+                using enum Method::ReturnType;
+            case Boolean: ret &= 0x1; break;
+            case Byte: ret = static_cast<int8_t>(ret); break;
+            case Char: ret &= 0xFFFF; break;
+            case Short: ret = static_cast<int16_t>(ret); break;
+            case Int: break;
+            default:
+                throw std::runtime_error("ireturn: method return type is not boolean, byte, char, short, or int");
+            }
             thread.pop_frame();
             thread.current_frame().push_stack(ret);
         } break;
@@ -643,7 +808,10 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             if (frame.operand_stack().size() != 1) {
                 throw std::runtime_error("lreturn: operand stack should have exactly one value");
             }
-            Value ret = frame.pop_stack();
+            auto ret = frame.pop_stack_int64();
+            if (thread.current_frame().method().return_type != Method::ReturnType::Long) {
+                throw std::runtime_error("lreturn: method return type is not long");
+            }
             thread.pop_frame();
             thread.current_frame().push_stack(ret);
         } break;
@@ -652,7 +820,10 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             if (frame.operand_stack().size() != 1) {
                 throw std::runtime_error("areturn: operand stack should have exactly one value");
             }
-            Value ret = frame.pop_stack();
+            auto ret = frame.pop_stack_reference();
+            if (thread.current_frame().method().return_type != Method::ReturnType::Reference) {
+                throw std::runtime_error("areturn: method return type is not reference");
+            }
             thread.pop_frame();
             thread.current_frame().push_stack(ret);
         } break;
@@ -669,9 +840,9 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             auto index = frame.pop_code_u16();
             auto& field = frame.owner().resolve_field(index, vm_.class_loader());
             if (!field.is_static) {
-                throw std::runtime_error(std::format(
-                    "getstatic: field {}.{}:{} is not static",
-                    field.owner.this_name(), field.name, field.descriptor));
+                thread.throw_exception(vm_, "java/lang/IncompatibleClassChangeError", std::format(
+                    "field {}.{}:{} is not static", field.owner.this_name(), field.name, field.descriptor));
+                break;
             }
 
             if (field.owner.needs_initialization()) {
@@ -686,9 +857,9 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             auto index = frame.pop_code_u16();
             auto& field = frame.owner().resolve_field(index, vm_.class_loader());
             if (!field.is_static) {
-                throw std::runtime_error(std::format(
-                    "putstatic: field {}.{}:{} is not static",
-                    field.owner.this_name(), field.name, field.descriptor));
+                thread.throw_exception(vm_, "java/lang/IncompatibleClassChangeError", std::format(
+                    "field {}.{}:{} is not static", field.owner.this_name(), field.name, field.descriptor));
+                break;
             }
 
             if (field.owner.needs_initialization()) {
@@ -696,33 +867,91 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
                 field.owner.ensure_initialized(thread);
             }
             else {
-                field.value = frame.pop_stack();
+                switch (field.type) {
+                case Field::Type::Boolean: {
+                    field.value = frame.pop_stack_int32() & 0x1;
+                } break;
+                case Field::Type::Byte:
+                case Field::Type::Char:
+                case Field::Type::Short:
+                case Field::Type::Int: {
+                    field.value = frame.pop_stack_int32();
+                } break;
+                case Field::Type::Long: {
+                    field.value = frame.pop_stack_int64();
+                } break;
+                case Field::Type::Float: {
+                    field.value = frame.pop_stack_float();
+                } break;
+                case Field::Type::Double: {
+                    field.value = frame.pop_stack_double();
+                } break;
+                case Field::Type::Reference: {
+                    field.value = frame.pop_stack_reference();
+                } break;
+                }
             }
         } break;
         case op_getfield: {
             auto index = frame.pop_code_u16();
             auto& field = frame.owner().resolve_field(index, vm_.class_loader());
             if (field.is_static) {
-                throw std::runtime_error(std::format(
-                    "getfield: field {}.{}:{} is static, expected instance field",
-                    field.owner.this_name(), field.name, field.descriptor));
+                thread.throw_exception(vm_, "java/lang/IncompatibleClassChangeError", std::format(
+                    "field {}.{}:{} is static", field.owner.this_name(), field.name, field.descriptor));
+                break;
             }
 
-            auto object = std::get<Object*>(frame.pop_stack());
-            frame.push_stack(std::get<InstanceData>(object->data).fields[field.slot]);
+            auto reference = frame.pop_stack_reference();
+            if (reference == nullptr) {
+                thread.throw_exception(vm_, "java/lang/NullPointerException", std::format(
+                    "getfield: null reference for field {}.{}:{}", field.owner.this_name(), field.name, field.descriptor));
+                break;
+            }
+
+            frame.push_stack(std::get<InstanceData>(reference->data).fields[field.slot]);
         } break;
         case op_putfield: {
             auto index = frame.pop_code_u16();
             auto& field = frame.owner().resolve_field(index, vm_.class_loader());
             if (field.is_static) {
-                throw std::runtime_error(std::format(
-                    "putfield: field {}.{}:{} is static, expected instance field",
-                    field.owner.this_name(), field.name, field.descriptor));
+                thread.throw_exception(vm_, "java/lang/IncompatibleClassChangeError", std::format(
+                    "field {}.{}:{} is static", field.owner.this_name(), field.name, field.descriptor));
+                break;
             }
 
-            auto value = frame.pop_stack();
-            auto object = std::get<Object*>(frame.pop_stack());
-            std::get<InstanceData>(object->data).fields[field.slot] = value;
+            auto reference = frame.peek_stack_reference(1);
+            if (reference == nullptr) {
+                thread.throw_exception(vm_, "java/lang/NullPointerException", std::format(
+                    "putfield: null reference for field {}.{}:{}", field.owner.this_name(), field.name, field.descriptor));
+                break;
+            }
+
+            auto& instance = reference->as_instance();
+            switch (field.type) {
+            case Field::Type::Boolean: {
+                instance.fields[field.slot] = frame.pop_stack_int32() & 0x1;
+            } break;
+            case Field::Type::Byte:
+            case Field::Type::Char:
+            case Field::Type::Short:
+            case Field::Type::Int: {
+                instance.fields[field.slot] = frame.pop_stack_int32();
+            } break;
+            case Field::Type::Long: {
+                instance.fields[field.slot] = frame.pop_stack_int64();
+            } break;
+            case Field::Type::Float: {
+                instance.fields[field.slot] = frame.pop_stack_float();
+            } break;
+            case Field::Type::Double: {
+                instance.fields[field.slot] = frame.pop_stack_double();
+            } break;
+            case Field::Type::Reference: {
+                instance.fields[field.slot] = frame.pop_stack_reference();
+            } break;
+            }
+
+            frame.pop_stack(); // pop the reference after storing the field value
         } break;
         case op_invokevirtual: {
             auto index = frame.pop_code_u16();
@@ -816,8 +1045,8 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
         case op_athrow: {
             auto* exc = std::get<Object*>(frame.pop_stack());
             if (exc == nullptr) {
-                // In a complete VM this would raise NullPointerException.
-                throw std::runtime_error("athrow: exception object is null");
+                thread.throw_exception(vm_, "java/lang/NullPointerException", "athrow: exception object is null");
+                break;
             }
             thread.set_pending_exception(exc);
         } break;
@@ -924,7 +1153,7 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
         }
 
         if (thread.has_pending_exception()) {
-            if (!dispatch_pending_exception(thread)) {
+            if (!thread.dispatch_pending_exception(vm_.class_loader())) {
                 return;
             }
         }
@@ -935,12 +1164,10 @@ void Interpreter::virtual_dispatch(Thread& thread, const Method& resolved_method
     auto& frame = thread.current_frame();
     auto* receiver = std::get<Object*>(frame.peek_stack(resolved_method.arg_slot_widths.size() - 1));
     if (receiver == nullptr) {
-        // In a complete VM this would raise NullPointerException.
-        thread.set_pending_exception(vm_.heap().new_instance(vm_.class_loader().load("java/lang/NullPointerException")));
+        auto message = std::format("Interpreter: null receiver for {}.{}{}",
+            resolved_method.owner.this_name(), resolved_method.name, resolved_method.descriptor);
+        thread.throw_exception(vm_, "java/lang/NullPointerException", message);
         return;
-        //throw std::runtime_error(std::format(
-        //    "Interpreter: null receiver for {}.{}{}",
-        //    resolved_method.owner.this_name(), resolved_method.name, resolved_method.descriptor));
     }
 
     Class* receiver_class = nullptr;
@@ -994,40 +1221,4 @@ void Interpreter::invoke(Thread& thread, const Method& method) {
         }
         thread.push_frame(method, args);
     }
-}
-
-bool Interpreter::dispatch_pending_exception(Thread& thread) {
-    Object* exc = thread.pending_exception();
-    Class& exc_class = std::get<InstanceData>(exc->data).type;
-
-    while (!thread.is_terminated()) {
-        Frame& frame = thread.current_frame();
-        size_t pc = frame.last_pc();
-        for (const auto& e : frame.method().exception_table) {
-            if (pc < e.start_pc || pc >= e.end_pc) continue;
-            bool matches = (e.catch_type == 0); // 0 == catch-all (finally)
-            if (!matches) {
-                Class& handler_type =
-                    frame.owner().resolve_class(e.catch_type, vm_.class_loader());
-                matches = exc_class.is_subclass_of(handler_type);
-            }
-            if (matches) {
-                frame.operand_stack().clear();
-                frame.push_stack(exc);
-                frame.set_pc(e.handler_pc);
-                thread.clear_pending_exception();
-                return true;
-            }
-        }
-        thread.pop_frame();
-    }
-    
-    auto& exc_native = std::get<ThrowableNativeData>(std::get<InstanceData>(exc->data).native_payload);
-    std::println(stderr, "Uncaught exception: {}", exc_class.this_name());
-    for (const auto& elem : exc_native.stack_trace) {
-        std::println(stderr, "  at {}.{}{}", elem.method->owner.this_name(),
-            elem.method->name, elem.method->descriptor);
-    }
-
-    return false;
 }

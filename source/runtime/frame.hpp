@@ -34,9 +34,19 @@ public:
     std::uint16_t pop_code_u16();
     std::int32_t pop_code_i32();
 
+    int32_t get_local_int32(uint16_t index) const;
+    Object* get_local_reference(uint16_t index) const;
+    void set_local_int32(uint16_t index, int32_t value);
+
     void push_stack(Value value) { operand_stack_.push_back(value); }
     Value pop_stack();
-    Value peek_stack(uint16_t index = 0) const { return operand_stack_[operand_stack_.size() - 1 - index]; }
+    int32_t pop_stack_int32();
+    int64_t pop_stack_int64();
+    float pop_stack_float();
+    double pop_stack_double();
+    Object* pop_stack_reference();
+    Value peek_stack(uint16_t index = 0) const;
+    Object* peek_stack_reference(uint16_t index = 0) const;
 
     Frame(const Frame&) = delete;
     Frame& operator=(const Frame&) = delete;

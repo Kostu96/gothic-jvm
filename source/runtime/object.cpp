@@ -17,11 +17,13 @@ Value default_element(PrimitiveArrayData::ElementType type) {
 
 }
 
-PrimitiveArrayData::PrimitiveArrayData(ElementType type, int32_t length) {
+PrimitiveArrayData::PrimitiveArrayData(ElementType type, int32_t length) :
+    element_type(type)
+{
     switch (type) {
         using enum ElementType;
     case Boolean:
-    case Byte:   elements = std::vector<uint8_t>(static_cast<size_t>(length), 0); break;
+    case Byte:   elements = std::vector<int8_t>(static_cast<size_t>(length), 0); break;
     case Char:   elements = std::vector<char16_t>(static_cast<size_t>(length), 0); break;
     case Short:  elements = std::vector<int16_t>(static_cast<size_t>(length), 0); break;
     case Int:    elements = std::vector<int32_t>(static_cast<size_t>(length), 0); break;
@@ -42,10 +44,11 @@ Value PrimitiveArrayData::get(int32_t index) const {
 
     return std::visit([index](auto&& vec) -> Value {
         using T = std::decay_t<decltype(vec)>;
-        if constexpr (std::is_same_v<T, std::vector<uint8_t>> || 
+        if constexpr (std::is_same_v<T, std::vector<int8_t>> ||
                       std::is_same_v<T, std::vector<char16_t>> ||
                       std::is_same_v<T, std::vector<int16_t>> ||
                       std::is_same_v<T, std::vector<int32_t>>) {
+            // byte/short widen signed, char widens unsigned, boolean is always 0/1.
             return static_cast<int32_t>(vec[static_cast<size_t>(index)]);
         }
         else {
@@ -61,7 +64,7 @@ void PrimitiveArrayData::set(int32_t index, Value value) {
 
     std::visit([index, value](auto&& vec) {
         using T = std::decay_t<decltype(vec)>;
-        if constexpr (std::is_same_v<T, std::vector<uint8_t>> ||
+        if constexpr (std::is_same_v<T, std::vector<int8_t>> ||
             std::is_same_v<T, std::vector<char16_t>> ||
             std::is_same_v<T, std::vector<int16_t>> ||
             std::is_same_v<T, std::vector<int32_t>>) {
@@ -81,3 +84,24 @@ void PrimitiveArrayData::set(int32_t index, Value value) {
 InstanceArrayData::InstanceArrayData(Class& type, int32_t length) :
     element_type(type),
     elements(static_cast<size_t>(length), nullptr) {}
+
+InstanceData& Object::as_instance() {
+    if (!std::holds_alternative<InstanceData>(data)) {
+        throw std::runtime_error("Object: not an instance");
+    }
+    return std::get<InstanceData>(data);
+}
+
+PrimitiveArrayData& Object::as_primitive_array() {
+    if (!std::holds_alternative<PrimitiveArrayData>(data)) {
+        throw std::runtime_error("Object: not a primitive array");
+    }
+    return std::get<PrimitiveArrayData>(data);
+}
+
+InstanceArrayData& Object::as_instance_array() {
+    if (!std::holds_alternative<InstanceArrayData>(data)) {
+        throw std::runtime_error("Object: not an instance array");
+    }
+    return std::get<InstanceArrayData>(data);
+}

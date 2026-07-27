@@ -26,10 +26,17 @@ a VM to bring that MIDlet to life.
   explicit frame stack). There is still no yielding, blocking, or priorities.
 - Bytecode-level exceptions: `athrow` plus `Code` exception-table dispatch make `try`/`catch`/
   `finally` work (handler types are matched by walking the superclass chain). `Throwable` now
-  captures a method-level stack trace, and an uncaught exception prints its type and frames to
-  stderr and cleanly stops the VM. Traces still lack line numbers, and most VM-internal faults still
-  surface as C++ exceptions — the one exception is a null receiver on a virtual/interface call,
-  which raises a real `NullPointerException`.
+  captures a method-level stack trace, and an uncaught exception prints its type, message and frames
+  to stderr and cleanly stops the VM. The VM also synthesizes real Java exceptions for divide-by-zero
+  (`ArithmeticException`), null receivers on virtual/interface calls and on `getfield`/`putfield`,
+  null array references in the array load/store opcodes, and static-vs-instance field mismatches
+  (`IncompatibleClassChangeError`). Traces still lack line numbers, and most other VM-internal
+  faults still surface as C++ exceptions.
+- Type-checked locals, operand stack, fields and arrays: loads/stores go through typed `Frame`
+  accessors, `getfield`/`putfield`/`putstatic` pop the value matching the field's descriptor type,
+  and the array opcodes verify the array's element type — so a mistyped slot fails loudly instead of
+  silently corrupting state. Instance fields are also pre-seeded with their JVM defaults at
+  allocation, so a field the constructor never assigns reads back as `0`/`null`.
 - Real `java.lang.String`/`StringBuffer` objects backed by native C++ payloads; string constants
   are interned and deduplicated.
 - A set of native methods (timing, canvas size, `Class.forName`/`getClass`, `String`/`StringBuffer`
@@ -161,13 +168,17 @@ Known gaps:
   400-instruction quantum at a time and `java.lang.Thread.start` spawns new green threads, but
   there is no yielding, blocking, priorities, or thread-state model, and the monitor opcodes never
   block.
-- **JVM-internal errors surface as C++ exceptions.** Divide-by-zero, array-store, and out-of-bounds
-  conditions throw `std::runtime_error` instead of Java exceptions (a null receiver on an
-  `invokevirtual`/`invokeinterface` is the exception — it raises a real `NullPointerException`).
+- **JVM-internal errors surface as C++ exceptions.** Array-store and out-of-bounds
+  conditions throw `std::runtime_error` instead of Java exceptions (null receivers, null array
+  references, divide-by-zero and static/instance field mismatches are the exception — they raise
+  real Java throwables).
   Explicit `athrow` and the parsed exception table *do* work (`try`/`catch`/`finally` dispatch), and
   `Throwable` captures a method-level stack trace that an uncaught exception prints to stderr before
   stopping the VM; the trace still carries no line numbers and handler matching walks only the
-  superclass chain.
+  superclass chain. VM-synthesized exceptions skip the Java constructor (the message is written
+  straight into the `Throwable.message` slot), and some of the classes they name
+  (`ArithmeticException`, `IncompatibleClassChangeError`) are not yet ported to `java_classes/`, so
+  raising one fails to load the class.
 - **No garbage collection** — the heap only grows.
 - **Partial type/opcode coverage.** Many opcodes are unimplemented (the interpreter throws on
   anything it doesn't know); `checkcast` performs no type check and there is no `instanceof`;
@@ -178,9 +189,14 @@ Known gaps:
   throws.
 - **Runtime library classes are compiled from source, and some are missing.** Every stdlib class
   the VM loads comes from a hand-maintained `.java` source under `java_classes/` (compiled by
-  CMake). Classes not yet ported (the rest of `java/io/*` such as `InputStream`, and `java/util/*`)
-  are simply absent and are being added as `.java` sources over time — a MIDlet that needs one will
-  fail to load it until then. The `gothic3thebeginning/` MIDlet data is external, never committed,
+  CMake). A CLDC-ish subset of `java.io`, `java.lang`, `java.util` and the MIDP packages is in
+  place; anything else (`java.util.Calendar`/`Date`/`Timer`, `javax.microedition.io`, most of the
+  `java.lang` exception hierarchy such as `IndexOutOfBoundsException`, …) is simply absent and is
+  being added over time — a MIDlet that needs one will fail to load it until then.
+  **Note:** the javac step passes no `-bootclasspath`, so sources referencing a not-yet-ported class
+  (e.g. `ByteArrayInputStream` → `IndexOutOfBoundsException`) compile fine against the host JDK and
+  only fail at runtime, when the class loader cannot find the class.
+  The `gothic3thebeginning/` MIDlet data is external, never committed,
   and must be supplied at `<cwd>/gothic3thebeginning`.
 - **MIDP graphics presentation is wired up but rough.** `Display` owns a 240×320 framebuffer
   surface; the abstract `Canvas.paint(Graphics)` is driven from Java via
@@ -195,8 +211,12 @@ Roadmap:
 
 - Flesh out the cooperative scheduler (yielding, blocking monitors, thread states) on top of the
   existing round-robin green threads.
-- Give exceptions real object state (messages, stack traces) and synthesize VM-level exceptions
-  (NPE, `ArithmeticException`, `ArrayStoreException`, …) instead of throwing `std::runtime_error`.
+- Give exceptions real object state (run the Java constructor for VM-synthesized throwables, add
+  line numbers) and synthesize the remaining VM-level exceptions (`ArrayStoreException`,
+  `ArrayIndexOutOfBoundsException`, `NegativeArraySizeException`, …) instead of throwing
+  `std::runtime_error`. Port the exception classes the VM already names
+  (`ArithmeticException`, `IncompatibleClassChangeError`, `IndexOutOfBoundsException`,
+  `IllegalArgumentException`) to `java_classes/`.
 - Implement `super`-calls (`ACC_SUPER`) and `checkcast`/`instanceof` type checks.
 - Parse `Float`/`Double` constants and widen opcode coverage.
 - Harden framebuffer presentation (lock or double-buffer the framebuffer against the painting
