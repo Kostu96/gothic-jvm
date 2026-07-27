@@ -974,9 +974,9 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             auto index = frame.pop_code_u16();
             const Method& method = frame.owner().resolve_method(index, vm_.class_loader());
             if (!method.is_static) {
-                throw std::runtime_error(std::format(
-                    "invokestatic: method {}.{}{} is not static",
-                    method.owner.this_name(), method.name, method.descriptor));
+                thread.throw_exception(vm_, "java/lang/IncompatibleClassChangeError", std::format(
+                    "method {}.{}{} is not static", method.owner.this_name(), method.name, method.descriptor));
+                break;
             }
 
             if (method.owner.needs_initialization()) {
@@ -1009,7 +1009,7 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
         } break;
         case op_newarray: {
             auto type = frame.pop_code_u8();
-            auto count = std::get<int32_t>(frame.pop_stack());
+            auto count = frame.pop_stack_int32();
             Object* array =
                 vm_.heap().new_primitive_array(static_cast<PrimitiveArrayData::ElementType>(type), count);
             frame.push_stack(array);
@@ -1018,15 +1018,15 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             auto index = frame.pop_code_u16();
             Class& target = frame.owner().resolve_class(index, vm_.class_loader());
 
-            auto count = std::get<int32_t>(frame.pop_stack());
+            auto count = frame.pop_stack_int32();
             Object* array = vm_.heap().new_instance_array(target, count);
             frame.push_stack(array);
         } break;
         case op_arraylength: {
-            auto* reference = std::get<Object*>(frame.pop_stack());
+            auto reference = frame.pop_stack_reference();
             if (reference == nullptr) {
-                // In a complete VM this would raise NullPointerException.
-                throw std::runtime_error("arraylength: object is not an array reference");
+                thread.throw_exception(vm_, "java/lang/NullPointerException", "arraylength: null reference");
+                break;
             }
 
             int32_t length = 0;
@@ -1037,13 +1037,12 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
                 length = static_cast<int32_t>(instance_array->elements.size());
             }
             else {
-                // In a complete VM this would raise ArrayStoreException.
                 throw std::runtime_error("arraylength: object is not an array reference");
             }
             frame.push_stack(length);
         } break;
         case op_athrow: {
-            auto* exc = std::get<Object*>(frame.pop_stack());
+            auto* exc = frame.pop_stack_reference();
             if (exc == nullptr) {
                 thread.throw_exception(vm_, "java/lang/NullPointerException", "athrow: exception object is null");
                 break;
@@ -1053,14 +1052,17 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
         case op_checkcast: {
             auto index = frame.pop_code_u16();
             Class& target = frame.owner().resolve_class(index, vm_.class_loader());
-            // NOOP for now but resolves a class
+            auto reference = frame.peek_stack_reference();
+            if (reference != nullptr) {
+                throw std::runtime_error("checkcast: casting not implemented yet");
+            }
         } break;
 
         case op_monitorenter: {
-            auto* reference = std::get<Object*>(frame.pop_stack());
+            auto* reference = frame.pop_stack_reference();
             if (reference == nullptr) {
-                // In a complete VM this would raise NullPointerException.
-                throw std::runtime_error("monitorenter: object is null");
+                thread.throw_exception(vm_, "java/lang/NullPointerException", "monitorenter: object is null");
+                break;
             }
             
             if (reference->monitor.owner == nullptr) {
@@ -1076,10 +1078,10 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             }
         } break;
         case op_monitorexit: {
-            auto* reference = std::get<Object*>(frame.pop_stack());
+            auto* reference = frame.pop_stack_reference();
             if (reference == nullptr) {
-                // In a complete VM this would raise NullPointerException.
-                throw std::runtime_error("monitorexit: object is null");
+                thread.throw_exception(vm_, "java/lang/NullPointerException", "monitorexit: object is null");
+                break;
             }
 
             if (reference->monitor.owner == &thread) {
@@ -1089,8 +1091,9 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
                 }
             }
             else {
-                // In a complete VM this would raise IllegalMonitorStateException.
-                throw std::runtime_error("monitorexit: monitor is not owned by the current thread");
+                thread.throw_exception(vm_, "java/lang/IllegalMonitorStateException",
+                    "monitorexit: monitor is not owned by the current thread");
+                break;
             }
         } break;
 
@@ -1104,8 +1107,16 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             Class& target = frame.owner().resolve_class(index, vm_.class_loader());
 
             std::vector<int32_t> counts(dimensions);
+            bool any_negative = false;
             for (int i = dimensions - 1; i >= 0; --i) {
-                counts[i] = std::get<int32_t>(frame.pop_stack());
+                counts[i] = frame.pop_stack_int32();
+                if (counts[i] < 0) {
+                    any_negative = true;
+                }
+            }
+            if (any_negative) {
+                thread.throw_exception(vm_, "java/lang/NegativeArraySizeException", "multianewarray: negative size");
+                break;
             }
 
             auto allocate =
@@ -1133,14 +1144,14 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
         } break;
         case op_ifnull: {
             auto offset = frame.pop_code_u16();
-            auto* reference = std::get<Object*>(frame.pop_stack());
+            auto reference = frame.pop_stack_reference();
             if (reference == nullptr) {
                 frame.branch(offset - 3); // -3 to account for the opcode and offset bytes
             }
         } break;
         case op_ifnonnull: {
             auto offset = frame.pop_code_u16();
-            auto* reference = std::get<Object*>(frame.pop_stack());
+            auto* reference = frame.pop_stack_reference();
             if (reference != nullptr) {
                 frame.branch(offset - 3); // -3 to account for the opcode and offset bytes
             }
