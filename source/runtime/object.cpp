@@ -105,3 +105,10 @@ InstanceArrayData& Object::as_instance_array() {
     }
     return std::get<InstanceArrayData>(data);
 }
+
+ClassMirrorData& Object::as_class_mirror() {
+    if (!std::holds_alternative<ClassMirrorData>(data)) {
+        throw std::runtime_error("Object: not a class mirror");
+    }
+    return std::get<ClassMirrorData>(data);
+}

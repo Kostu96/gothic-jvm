@@ -8,7 +8,7 @@
 Object* Heap::new_instance(Class& type) {
     auto instance = std::make_unique<Object>(InstanceData{ type });
 
-    auto& data = std::get<InstanceData>(instance->data);
+    auto& data = instance->as_instance();
     data.fields.resize(type.instance_field_count());
     type.set_default_instance_field_values(data.fields);
 
@@ -53,7 +53,7 @@ Object* Heap::new_interned_string(std::string_view str) {
     Object* string_obj = new_instance(*string_class_);
     string_objects_.emplace(value, string_obj);
 
-    auto& instance = std::get<InstanceData>(string_obj->data);
+    auto& instance = string_obj->as_instance();
     const auto set_field = [&](std::string_view name, std::string_view descriptor, Value field_value) {
         if (auto field = string_class_->find_field(name, descriptor)) {
             instance.fields[field->slot] = field_value;

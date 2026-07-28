@@ -15,9 +15,12 @@
 namespace {
 
 void com_kostu96_gjvm_io_ResourceInputStream_init(VM& vm, Thread& thread) {
-    auto& name_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto name_reference = thread.current_frame().pop_stack_reference();
+    auto stream_reference = thread.current_frame().pop_stack_reference();
+
+    auto& name_instance = name_reference->as_instance();
     auto& name_native = std::get<StringNativeData>(name_instance.native_payload);
-    auto& stream_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto& stream_instance = stream_reference->as_instance();
 
     try {
         ResourceInputStreamNativeData native_data{
@@ -32,7 +35,8 @@ void com_kostu96_gjvm_io_ResourceInputStream_init(VM& vm, Thread& thread) {
 }
 
 void com_kostu96_gjvm_io_ResourceInputStream_read(VM& vm, Thread& thread) {
-    auto& stream_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto stream_reference = thread.current_frame().pop_stack_reference();
+    auto& stream_instance = stream_reference->as_instance();
     auto& stream_native = std::get<ResourceInputStreamNativeData>(stream_instance.native_payload);
 
     if (stream_native.position >= stream_native.buffer.size()) {
@@ -44,8 +48,10 @@ void com_kostu96_gjvm_io_ResourceInputStream_read(VM& vm, Thread& thread) {
 }
 
 void java_lang_Class_forName(VM& vm, Thread& thread) {
-    auto& name_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto name_reference = thread.current_frame().pop_stack_reference();
+    auto& name_instance = name_reference->as_instance();
     auto& name_native = std::get<StringNativeData>(name_instance.native_payload);
+
     std::string name_copy = name_native.value;
     std::replace(name_copy.begin(), name_copy.end(), '.', '/');
     Class& cls = vm.class_loader().load(name_copy);
@@ -54,23 +60,26 @@ void java_lang_Class_forName(VM& vm, Thread& thread) {
 }
 
 void java_lang_Class_getName(VM& vm, Thread& thread) {
-    auto* cls_obj = std::get<Object*>(thread.current_frame().pop_stack());
-    auto& mirror = std::get<ClassMirrorData>(cls_obj->data);
+    auto cls_reference = thread.current_frame().pop_stack_reference();
+    auto& mirror = cls_reference->as_class_mirror();
     Class& cls = mirror.mirrored;
     Object* str_obj = vm.heap().new_interned_string(cls.this_name());
     thread.current_frame().push_stack(str_obj);
 }
 
 void java_lang_Object_getClass(VM& vm, Thread& thread) {
-    auto& instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto instance_reference = thread.current_frame().pop_stack_reference();
+    auto& instance = instance_reference->as_instance();
 
     auto* class_obj = vm.heap().class_object_for(instance.type);
     thread.current_frame().push_stack(class_obj);
 }
 
 void java_lang_String_charAt(VM& vm, Thread& thread) {
-    auto index = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto index = thread.current_frame().pop_stack_int32();
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& str_instance = str_reference->as_instance();
     auto& str_native = std::get<StringNativeData>(str_instance.native_payload);
     
     if (index < 0 || index >= str_native.value.size()) {
@@ -82,9 +91,11 @@ void java_lang_String_charAt(VM& vm, Thread& thread) {
 }
 
 void java_lang_String_indexOf(VM& vm, Thread& thread) {
-    auto index = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto char_value = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto index = thread.current_frame().pop_stack_int32();
+    auto char_value = thread.current_frame().pop_stack_int32();
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& str_instance = str_reference->as_instance();
     auto& str_native = std::get<StringNativeData>(str_instance.native_payload);
 
     int32_t result_index = -1;
@@ -98,14 +109,18 @@ void java_lang_String_indexOf(VM& vm, Thread& thread) {
 }
 
 void java_lang_String_init_byte_array(VM& vm, Thread& thread) {
-    auto size = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto offset = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& byte_array = std::get<PrimitiveArrayData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto size = thread.current_frame().pop_stack_int32();
+    auto offset = thread.current_frame().pop_stack_int32();
+    auto byte_array_reference = thread.current_frame().pop_stack_reference();
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& byte_array = byte_array_reference->as_primitive_array();
+    auto& str_instance = str_reference->as_instance();
     if (offset < 0 || size < 0 || offset + size > byte_array.length()) {
         // In a complete VM this would raise StringIndexOutOfBoundsException.
         throw std::runtime_error("String.init: offset and size out of bounds");
     }
+
     StringNativeData native_data;
     native_data.value.reserve(size);
     for (int32_t i = 0; i < size; ++i) {
@@ -117,19 +132,25 @@ void java_lang_String_init_byte_array(VM& vm, Thread& thread) {
 }
 
 void java_lang_String_init_StringBuffer(VM& vm, Thread& thread) {
-    auto& buffer_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto buffer_reference = thread.current_frame().pop_stack_reference();
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& buffer_instance = buffer_reference->as_instance();
     auto& buffer_native = std::get<StringNativeData>(buffer_instance.native_payload);
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto& str_instance = str_reference->as_instance();
     StringNativeData native_data;
     native_data.value = buffer_native.value;
     str_instance.native_payload = native_data;
 }
 
 void java_lang_String_init_char_array(VM& vm, Thread& thread) {
-    auto size = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto offset = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& char_array = std::get<PrimitiveArrayData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto size = thread.current_frame().pop_stack_int32();
+    auto offset = thread.current_frame().pop_stack_int32();
+    auto char_array_reference = thread.current_frame().pop_stack_reference();
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& char_array = char_array_reference->as_primitive_array();
+    auto& str_instance = str_reference->as_instance();
     if (offset < 0 || size < 0 || offset + size > char_array.length()) {
         // In a complete VM this would raise StringIndexOutOfBoundsException.
         throw std::runtime_error("String.init: offset and size out of bounds");
@@ -145,7 +166,9 @@ void java_lang_String_init_char_array(VM& vm, Thread& thread) {
 
 void java_lang_String_lastIndexOf(VM& vm, Thread& thread) {
     auto char_value = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& str_instance = str_reference->as_instance();
     auto& str_native = std::get<StringNativeData>(str_instance.native_payload);
 
     int32_t result_index = -1;
@@ -158,9 +181,11 @@ void java_lang_String_lastIndexOf(VM& vm, Thread& thread) {
 }
 
 void java_lang_String_replace(VM& vm, Thread& thread) {
-    auto new_char = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto old_char = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto new_char = thread.current_frame().pop_stack_int32();
+    auto old_char = thread.current_frame().pop_stack_int32();
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& str_instance = str_reference->as_instance();
     auto& str_native = std::get<StringNativeData>(str_instance.native_payload);
     std::string new_str;
     new_str.reserve(str_native.value.size());
@@ -177,9 +202,11 @@ void java_lang_String_replace(VM& vm, Thread& thread) {
 }
 
 void java_lang_String_substringNative(VM& vm, Thread& thread) {
-    auto end_index = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto begin_index = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto end_index = thread.current_frame().pop_stack_int32();
+    auto begin_index = thread.current_frame().pop_stack_int32();
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& str_instance = str_reference->as_instance();
     auto& str_native = std::get<StringNativeData>(str_instance.native_payload);
     if (begin_index < 0 || end_index > str_native.value.size() || begin_index > end_index) {
         // In a complete VM this would raise StringIndexOutOfBoundsException.
@@ -191,7 +218,9 @@ void java_lang_String_substringNative(VM& vm, Thread& thread) {
 }
 
 void java_lang_String_toUpperCase(VM& vm, Thread& thread) {
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& str_instance = str_reference->as_instance();
     auto& str_native = std::get<StringNativeData>(str_instance.native_payload);
     std::string upper_str;
     upper_str.reserve(str_native.value.size());
@@ -203,39 +232,89 @@ void java_lang_String_toUpperCase(VM& vm, Thread& thread) {
 }
 
 void java_lang_StringBuffer_append(VM& vm, Thread& thread) {
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto str_reference = thread.current_frame().pop_stack_reference();
+    auto buffer_reference = thread.current_frame().peek_stack_reference();
+
+    auto& str_instance = str_reference->as_instance();
     auto& str_native = std::get<StringNativeData>(str_instance.native_payload);
-    auto& buffer_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().peek_stack())->data);
+    auto& buffer_instance = buffer_reference->as_instance();
     auto& buffer_native = std::get<StringNativeData>(buffer_instance.native_payload);
 
     buffer_native.value.append(str_native.value);
-    auto* size_field = str_instance.type.find_field("size", "I");
+    auto* size_field = buffer_instance.type.find_field("size", "I");
     buffer_instance.fields[size_field->slot] = static_cast<int32_t>(buffer_native.value.size());
 }
 
 void java_lang_StringBuffer_init(VM& vm, Thread& thread) {
-    auto& buffer_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-
+    auto buffer_reference = thread.current_frame().pop_stack_reference();
+    auto& buffer_instance = buffer_reference->as_instance();
 
     StringNativeData native_data;
     buffer_instance.native_payload = native_data;
 }
 
-void java_lang_System_arraycopy(VM& vm, Thread& thread) {
-    auto length = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto dst_offset = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& dst_array = std::get<PrimitiveArrayData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto src_offset = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& src_array = std::get<PrimitiveArrayData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+void arraycopy_primitive(const PrimitiveArrayData& src_array, int32_t src_offset,
+                         PrimitiveArrayData& dst_array, int32_t dst_offset, int32_t length) {
     if (src_offset < 0 || dst_offset < 0 || length < 0 ||
         src_offset + length > src_array.length() ||
         dst_offset + length > dst_array.length()) {
         // In a complete VM this would raise ArrayIndexOutOfBoundsException.
         throw std::runtime_error("System.arraycopy: index out of bounds");
     }
+
+    if (src_array.element_type != dst_array.element_type) {
+        // In a complete VM this would raise ArrayStoreException.
+        throw std::runtime_error("System.arraycopy: incompatible array types");
+    }
+
+    // TODO(Kostu): optimize and check if element types are compatible. For now, we just copy the values.
     for (int32_t i = 0; i < length; ++i) {
         Value value = src_array.get(src_offset + i);
         dst_array.set(dst_offset + i, value);
+    }
+}
+
+void arraycopy_instance(const InstanceArrayData& src_array, int32_t src_offset,
+                        InstanceArrayData& dst_array, int32_t dst_offset, int32_t length) {
+    if (src_offset < 0 || dst_offset < 0 || length < 0 ||
+        src_offset + length > src_array.elements.size() ||
+        dst_offset + length > dst_array.elements.size()) {
+        // In a complete VM this would raise ArrayIndexOutOfBoundsException.
+        throw std::runtime_error("System.arraycopy: index out of bounds");
+    }
+
+    if (&src_array.element_type != &dst_array.element_type) {
+        // In a complete VM this would raise ArrayStoreException.
+        throw std::runtime_error("System.arraycopy: incompatible array types");
+    }
+
+    for (int32_t i = 0; i < length; ++i) {
+        dst_array.elements[dst_offset + i] = src_array.elements[src_offset + i];
+    }
+}
+
+void java_lang_System_arraycopy(VM& vm, Thread& thread) {
+    auto length = thread.current_frame().pop_stack_int32();
+    auto dst_offset = thread.current_frame().pop_stack_int32();
+    auto dst_array_reference = thread.current_frame().pop_stack_reference();
+    auto src_offset = thread.current_frame().pop_stack_int32();
+    auto src_array_reference = thread.current_frame().pop_stack_reference();
+
+    if (std::holds_alternative<PrimitiveArrayData>(dst_array_reference->data) &&
+        std::holds_alternative<PrimitiveArrayData>(src_array_reference->data)) {
+        auto& dst_array = std::get<PrimitiveArrayData>(dst_array_reference->data);
+        auto& src_array = std::get<PrimitiveArrayData>(src_array_reference->data);
+        arraycopy_primitive(src_array, src_offset, dst_array, dst_offset, length);
+    }
+    else if (std::holds_alternative<InstanceArrayData>(dst_array_reference->data) &&
+             std::holds_alternative<InstanceArrayData>(src_array_reference->data)) {
+        auto& dst_array = std::get<InstanceArrayData>(dst_array_reference->data);
+        auto& src_array = std::get<InstanceArrayData>(src_array_reference->data);
+        arraycopy_instance(src_array, src_offset, dst_array, dst_offset, length);
+    }
+    else {
+        // In a complete VM this would raise ArrayStoreException.
+        throw std::runtime_error("System.arraycopy: incompatible array types");
     }
 }
 
@@ -246,8 +325,9 @@ void java_lang_System_currentTimeMillis(VM& vm, Thread& thread) {
 }
 
 void java_lang_System_getProperty(VM& vm, Thread& thread) {
-    auto& key_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& key_native = std::get<StringNativeData>(key_instance.native_payload);
+    auto key_reference = thread.current_frame().pop_stack_reference();
+    auto& key_native = std::get<StringNativeData>(key_reference->as_instance().native_payload);
+
     std::string value;
     if (key_native.value == "microedition.locale") {
         //value = "en-US";
@@ -261,18 +341,24 @@ void java_lang_System_getProperty(VM& vm, Thread& thread) {
 
 }
 
+void java_lang_Thread_sleep(VM& vm, Thread& thread) {
+    auto millis = thread.current_frame().pop_stack_int64();
+    // TODO(Kostu): impl
+}
+
 void java_lang_Thread_start(VM& vm, Thread& thread) {
-    auto thread_obj = thread.current_frame().pop_stack();
-    auto& thread_instance = std::get<InstanceData>(std::get<Object*>(thread_obj)->data);
+    auto thread_reference = thread.current_frame().pop_stack_reference();
+    auto& thread_instance = thread_reference->as_instance();
     
     auto& new_thread = vm.create_thread();
     auto run_method = thread_instance.type.find_method("run", "()V");
-    new_thread.push_frame(*run_method, std::span{ &thread_obj, 1 });
+    Value thread_ref_value = thread_reference;
+    new_thread.push_frame(*run_method, std::span{ &thread_ref_value, 1 });
 }
 
 void java_lang_Throwable_init(VM& vm, Thread& thread) {
-    auto throwable_obj = thread.current_frame().pop_stack();
-    auto& throwable_instance = std::get<InstanceData>(std::get<Object*>(throwable_obj)->data);
+    auto throwable_reference = thread.current_frame().pop_stack_reference();
+    auto& throwable_instance = throwable_reference->as_instance();
     
     auto& throwable_class = vm.class_loader().load("java/lang/Throwable");
 
@@ -305,32 +391,20 @@ void javax_microedition_lcdui_Canvas_getWidth(VM& vm, Thread& thread) {
     thread.current_frame().push_stack(width);
 }
 
-//void javax_microedition_lcdui_Canvas_repaint(VM& vm, Thread& thread) {
-//    auto height = std::get<int32_t>(thread.current_frame().pop_stack());
-//    auto width = std::get<int32_t>(thread.current_frame().pop_stack());
-//    auto y = std::get<int32_t>(thread.current_frame().pop_stack());
-//    auto x = std::get<int32_t>(thread.current_frame().pop_stack());
-//    thread.current_frame().pop_stack(); // this
-//    //vm.display()->repaint(x, y, width, height);
-//}
-//
-//void javax_microedition_lcdui_Canvas_serviceRepaints(VM& vm, Thread& thread) {
-//    thread.current_frame().pop_stack(); // this
-//    //vm.display()->service_repaints();
-//}
-
 void javax_microedition_lcdui_Font_init(VM& vm, Thread& thread) {
-    auto* font_obj = std::get<Object*>(thread.current_frame().pop_stack());
+    thread.current_frame().pop_stack(); // this
     // TODO(Kostu): implement font initialization
 }
 
 void javax_microedition_lcdui_Graphics_drawImageNative(VM& vm, Thread& thread) {
-    auto y = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto x = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& img_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& img_native = std::get<ImageNativeData>(img_instance.native_payload);
-    auto& gfx_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& gfx_native = std::get<GraphicsNativeData>(gfx_instance.native_payload);
+    auto y = thread.current_frame().pop_stack_int32();
+    auto x = thread.current_frame().pop_stack_int32();
+    auto img_reference = thread.current_frame().pop_stack_reference();
+    auto gfx_reference = thread.current_frame().pop_stack_reference();
+
+    auto& img_native = std::get<ImageNativeData>(img_reference->as_instance().native_payload);
+    auto& gfx_native = std::get<GraphicsNativeData>(gfx_reference->as_instance().native_payload);
+
     SDL_Rect dst_rect{
         .x = x, .y = y,
         .w = img_native.sdl_surface->w, .h = img_native.sdl_surface->h
@@ -339,11 +413,13 @@ void javax_microedition_lcdui_Graphics_drawImageNative(VM& vm, Thread& thread) {
 }
 
 void javax_microedition_lcdui_Graphics_drawRectNative(VM& vm, Thread& thread) {
-    auto height = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto width = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto y = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto x = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& gfx_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto height = thread.current_frame().pop_stack_int32();
+    auto width = thread.current_frame().pop_stack_int32();
+    auto y = thread.current_frame().pop_stack_int32();
+    auto x = thread.current_frame().pop_stack_int32();
+    auto gfx_reference = thread.current_frame().pop_stack_reference();
+
+    auto& gfx_instance = gfx_reference->as_instance();
     auto& gfx_native = std::get<GraphicsNativeData>(gfx_instance.native_payload);
     auto* color_field = gfx_instance.type.find_field("color", "I");
     auto color = std::get<int32_t>(gfx_instance.fields[color_field->slot]);
@@ -362,18 +438,19 @@ void javax_microedition_lcdui_Graphics_drawRectNative(VM& vm, Thread& thread) {
 }
 
 void javax_microedition_lcdui_Graphics_drawRegion(VM& vm, Thread& thread) {
-    auto anchor = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto y_dest = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto x_dest = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto transform = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto height = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto width = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto y_src = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto x_src = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& img_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& img_native = std::get<ImageNativeData>(img_instance.native_payload);
-    auto& gfx_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& gfx_native = std::get<GraphicsNativeData>(gfx_instance.native_payload);
+    auto anchor = thread.current_frame().pop_stack_int32();
+    auto y_dest = thread.current_frame().pop_stack_int32();
+    auto x_dest = thread.current_frame().pop_stack_int32();
+    auto transform = thread.current_frame().pop_stack_int32();
+    auto height = thread.current_frame().pop_stack_int32();
+    auto width = thread.current_frame().pop_stack_int32();
+    auto y_src = thread.current_frame().pop_stack_int32();
+    auto x_src = thread.current_frame().pop_stack_int32();
+    auto img_reference = thread.current_frame().pop_stack_reference();
+    auto gfx_reference = thread.current_frame().pop_stack_reference();
+
+    auto& img_native = std::get<ImageNativeData>(img_reference->as_instance().native_payload);
+    auto& gfx_native = std::get<GraphicsNativeData>(gfx_reference->as_instance().native_payload);
 
     SDL_Rect src_rect{
         .x = x_src, .y = y_src,
@@ -419,39 +496,43 @@ void javax_microedition_lcdui_Graphics_drawRegion(VM& vm, Thread& thread) {
         MIRROT_ROT270 = 0b100
     };
 
-    SDL_Surface* transformed_surface = img_native.sdl_surface;
+    SDL_Surface* surface_copy = SDL_DuplicateSurface(img_native.sdl_surface);
 
     if (transform == MIRROR || transform == MIRROT_ROT90 || transform == MIRROT_ROT180 || transform == MIRROT_ROT270) {
-        SDL_FlipSurface(img_native.sdl_surface, SDL_FLIP_HORIZONTAL);
+        SDL_FlipSurface(surface_copy, SDL_FLIP_HORIZONTAL);
     }
 
+    SDL_Surface* rotated_surface = nullptr;
     bool rotated = false;
     if (transform == ROT_90 || transform == MIRROT_ROT90) {
-        SDL_RotateSurface(img_native.sdl_surface, 90);
+        rotated_surface = SDL_RotateSurface(surface_copy, 90);
         rotated = true;
     }
     if (transform == ROT_180 || transform == MIRROT_ROT180) {
-        SDL_RotateSurface(img_native.sdl_surface, 180);
+        rotated_surface = SDL_RotateSurface(surface_copy, 180);
         rotated = true;
     }
     if (transform == ROT_270 || transform == MIRROT_ROT270) {
-        SDL_RotateSurface(img_native.sdl_surface, 270);
+        rotated_surface = SDL_RotateSurface(surface_copy, 270);
         rotated = true;
     }
 
-    SDL_BlitSurface(transformed_surface, &src_rect, gfx_native.sdl_surface, &dst_rect);
+    SDL_BlitSurface(rotated ? rotated_surface : surface_copy, &src_rect, gfx_native.sdl_surface, &dst_rect);
     
     if (rotated) {
-        SDL_DestroySurface(transformed_surface);
+        SDL_DestroySurface(rotated_surface);
     }
+    SDL_DestroySurface(surface_copy);
 }
 
 void javax_microedition_lcdui_Graphics_drawStringNative(VM& vm, Thread& thread) {
-    auto y = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto x = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& str_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& str_native = std::get<StringNativeData>(str_instance.native_payload);
-    auto& gfx_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto y = thread.current_frame().pop_stack_int32();
+    auto x = thread.current_frame().pop_stack_int32();
+    auto str_reference = thread.current_frame().pop_stack_reference();
+    auto gfx_reference = thread.current_frame().pop_stack_reference();
+
+    auto& str_native = std::get<StringNativeData>(str_reference->as_instance().native_payload);
+    auto& gfx_instance = gfx_reference->as_instance();
     auto& gfx_native = std::get<GraphicsNativeData>(gfx_instance.native_payload);
     
     // TODO(Kostu): set color once
@@ -470,11 +551,13 @@ void javax_microedition_lcdui_Graphics_drawStringNative(VM& vm, Thread& thread) 
 }
 
 void javax_microedition_lcdui_Graphics_fillRect(VM& vm, Thread& thread) {
-    auto height = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto width = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto y = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto x = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& gfx_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto height = thread.current_frame().pop_stack_int32();
+    auto width = thread.current_frame().pop_stack_int32();
+    auto y = thread.current_frame().pop_stack_int32();
+    auto x = thread.current_frame().pop_stack_int32();
+    auto gfx_reference = thread.current_frame().pop_stack_reference();
+
+    auto& gfx_instance = gfx_reference->as_instance();
     auto& gfx_native = std::get<GraphicsNativeData>(gfx_instance.native_payload);
 
     auto* color_field = gfx_instance.type.find_field("color", "I");
@@ -494,7 +577,9 @@ void javax_microedition_lcdui_Graphics_fillRect(VM& vm, Thread& thread) {
 }
 
 void javax_microedition_lcdui_Graphics_init(VM& vm, Thread& thread) {
-    auto& gfx_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto gfx_reference = thread.current_frame().pop_stack_reference();
+
+    auto& gfx_instance = gfx_reference->as_instance();
     GraphicsNativeData native_data{
         .sdl_renderer = SDL_CreateSoftwareRenderer(vm.display()->framebuffer()),
         .sdl_surface = vm.display()->framebuffer()
@@ -503,21 +588,23 @@ void javax_microedition_lcdui_Graphics_init(VM& vm, Thread& thread) {
 }
 
 void javax_microedition_lcdui_Graphics_init_Image(VM& vm, Thread& thread) {
-    auto& img_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& img_native = std::get<ImageNativeData>(img_instance.native_payload);
-    auto& gfx_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto img_reference = thread.current_frame().pop_stack_reference();
+    auto gfx_reference = thread.current_frame().pop_stack_reference();
 
+    auto& img_native = std::get<ImageNativeData>(img_reference->as_instance().native_payload);
     GraphicsNativeData native_data{
         .sdl_renderer = SDL_CreateSoftwareRenderer(img_native.sdl_surface),
         .sdl_surface = img_native.sdl_surface
     };
-    gfx_instance.native_payload = native_data;
+    gfx_reference->as_instance().native_payload = native_data;
 }
 
 void javax_microedition_lcdui_Image_createImage_byte_array(VM& vm, Thread& thread) {
-    auto size = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto offset = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& byte_array = std::get<PrimitiveArrayData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto size = thread.current_frame().pop_stack_int32();
+    auto offset = thread.current_frame().pop_stack_int32();
+    auto byte_array_reference = thread.current_frame().pop_stack_reference();
+    
+    auto& byte_array = byte_array_reference->as_primitive_array();
     if (offset < 0 || size < 0 || offset + size > byte_array.length()) {
         // In a complete VM this would raise ArrayIndexOutOfBoundsException.
         throw std::runtime_error("Image.createImage: offset and size out of bounds");
@@ -535,14 +622,14 @@ void javax_microedition_lcdui_Image_createImage_byte_array(VM& vm, Thread& threa
         .sdl_surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_ARGB8888, pixels, width * 4)
     };
     auto* img_obj = vm.heap().new_instance(vm.class_loader().load("javax/microedition/lcdui/Image"));
-    auto& img_instance = std::get<InstanceData>(img_obj->data);
-    img_instance.native_payload = native_data;
+    img_obj->as_instance().native_payload = native_data;
     thread.current_frame().push_stack(img_obj);
 }
 
 void javax_microedition_lcdui_Image_createImage_InputStream(VM& vm, Thread& thread) {
-    auto& stream_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& stream_native = std::get<ResourceInputStreamNativeData>(stream_instance.native_payload);
+    auto stream_reference = thread.current_frame().pop_stack_reference();
+
+    auto& stream_native = std::get<ResourceInputStreamNativeData>(stream_reference->as_instance().native_payload);
 
     int width, height, channels;
     auto pixels = stbi_load_from_memory(
@@ -558,29 +645,30 @@ void javax_microedition_lcdui_Image_createImage_InputStream(VM& vm, Thread& thre
     };
 
     auto* img_obj = vm.heap().new_instance(vm.class_loader().load("javax/microedition/lcdui/Image"));
-    auto& img_instance = std::get<InstanceData>(img_obj->data);
-    img_instance.native_payload = native_data;
-
+    img_obj->as_instance().native_payload = native_data;
     thread.current_frame().push_stack(img_obj);
 }
 
 void javax_microedition_lcdui_Image_getHeight(VM& vm, Thread& thread) {
-    auto& img_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& img_native = std::get<ImageNativeData>(img_instance.native_payload);
+    auto img_reference = thread.current_frame().pop_stack_reference();
+
+    auto& img_native = std::get<ImageNativeData>(img_reference->as_instance().native_payload);
     int32_t height = static_cast<int32_t>(img_native.sdl_surface->h);
     thread.current_frame().push_stack(height);
 }
 
 void javax_microedition_lcdui_Image_getRGB(VM& vm, Thread& thread) {
-    auto height = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto width = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto y = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto x = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto scan_length = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto offset = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& rgb_data = std::get<PrimitiveArrayData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& img_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& img_native = std::get<ImageNativeData>(img_instance.native_payload);
+    auto height = thread.current_frame().pop_stack_int32();
+    auto width = thread.current_frame().pop_stack_int32();
+    auto y = thread.current_frame().pop_stack_int32();
+    auto x = thread.current_frame().pop_stack_int32();
+    auto scan_length = thread.current_frame().pop_stack_int32();
+    auto offset = thread.current_frame().pop_stack_int32();
+    auto rgb_array_reference = thread.current_frame().pop_stack_reference();
+    auto img_reference = thread.current_frame().pop_stack_reference();
+
+    auto& rgb_data = rgb_array_reference->as_primitive_array();
+    auto& img_native = std::get<ImageNativeData>(img_reference->as_instance().native_payload);
 
     if (SDL_MUSTLOCK(img_native.sdl_surface)) {
         SDL_LockSurface(img_native.sdl_surface);
@@ -600,29 +688,32 @@ void javax_microedition_lcdui_Image_getRGB(VM& vm, Thread& thread) {
 }
 
 void javax_microedition_lcdui_Image_getWidth(VM& vm, Thread& thread) {
-    auto& img_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& img_native = std::get<ImageNativeData>(img_instance.native_payload);
+    auto img_reference = thread.current_frame().pop_stack_reference();
+
+    auto& img_native = std::get<ImageNativeData>(img_reference->as_instance().native_payload);
     int32_t width = static_cast<int32_t>(img_native.sdl_surface->w);
     thread.current_frame().push_stack(width);
 }
 
 void javax_microedition_lcdui_Image_init(VM& vm, Thread& thread) {
-    auto height = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto width = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& img_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
+    auto height = thread.current_frame().pop_stack_int32();
+    auto width = thread.current_frame().pop_stack_int32();
+    auto img_reference = thread.current_frame().pop_stack_reference();
     
     ImageNativeData native_data{
         .sdl_surface = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_ARGB8888)
     };
-    img_instance.native_payload = native_data;
+    img_reference->as_instance().native_payload = native_data;
 }
 
 void javax_microedition_rms_RecordStore_addRecord(VM& vm, Thread& thread) {
-    auto size = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto offset = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& data_array = std::get<PrimitiveArrayData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& record_store_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& record_store_native = std::get<RecordStoreNativeData>(record_store_instance.native_payload);
+    auto size = thread.current_frame().pop_stack_int32();
+    auto offset = thread.current_frame().pop_stack_int32();
+    auto data_array_reference = thread.current_frame().pop_stack_reference();
+    auto record_store_reference = thread.current_frame().pop_stack_reference();
+
+    auto& data_array = data_array_reference->as_primitive_array();
+    auto& record_store_native = std::get<RecordStoreNativeData>(record_store_reference->as_instance().native_payload);
     
     if (offset < 0 || size < 0 || offset + size > data_array.length()) {
         // In a complete VM this would raise ArrayIndexOutOfBoundsException.
@@ -636,19 +727,20 @@ void javax_microedition_rms_RecordStore_addRecord(VM& vm, Thread& thread) {
 }
 
 void javax_microedition_rms_RecordStore_getNumRecords(VM& vm, Thread& thread) {
-    auto& record_store_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& record_store_native = std::get<RecordStoreNativeData>(record_store_instance.native_payload);
+    auto record_store_reference = thread.current_frame().pop_stack_reference();
+
+    auto& record_store_native = std::get<RecordStoreNativeData>(record_store_reference->as_instance().native_payload);
     int32_t num_records = static_cast<int32_t>(record_store_native.record_store->size());
     thread.current_frame().push_stack(num_records);
 }
 
 void javax_microedition_rms_RecordStore_openRecordStore(VM& vm, Thread& thread) {
-    auto create_if_necessary = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& name_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& name_native = std::get<StringNativeData>(name_instance.native_payload);
+    auto create_if_necessary = thread.current_frame().pop_stack_int32();
+    auto name_reference = thread.current_frame().pop_stack_reference();
+
+    auto& name_native = std::get<StringNativeData>(name_reference->as_instance().native_payload);
 
     auto* record_store_obj = vm.heap().new_instance(vm.class_loader().load("javax/microedition/rms/RecordStore"));
-    auto& record_store_instance = std::get<InstanceData>(record_store_obj->data);
     
     auto* record_store = vm.record_store_manager().open_record_store(name_native.value, create_if_necessary != 0);
     if (record_store == nullptr) {
@@ -659,18 +751,19 @@ void javax_microedition_rms_RecordStore_openRecordStore(VM& vm, Thread& thread) 
     RecordStoreNativeData native_data{
         .record_store = record_store
     };
-    record_store_instance.native_payload = native_data;
-
+    record_store_obj->as_instance().native_payload = native_data;
     thread.current_frame().push_stack(record_store_obj);
 }
 
 void javax_microedition_rms_RecordStore_setRecord(VM& vm, Thread& thread) {
-    auto size = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto offset = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& data_array = std::get<PrimitiveArrayData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto record_id = std::get<int32_t>(thread.current_frame().pop_stack());
-    auto& record_store_instance = std::get<InstanceData>(std::get<Object*>(thread.current_frame().pop_stack())->data);
-    auto& record_store_native = std::get<RecordStoreNativeData>(record_store_instance.native_payload);
+    auto size = thread.current_frame().pop_stack_int32();
+    auto offset = thread.current_frame().pop_stack_int32();
+    auto data_array_reference = thread.current_frame().pop_stack_reference();
+    auto record_id = thread.current_frame().pop_stack_int32();
+    auto record_store_reference = thread.current_frame().pop_stack_reference();
+
+    auto& data_array = data_array_reference->as_primitive_array();
+    auto& record_store_native = std::get<RecordStoreNativeData>(record_store_reference->as_instance().native_payload);
 
     if (offset < 0 || size < 0 || offset + size > data_array.length()) {
         // In a complete VM this would raise ArrayIndexOutOfBoundsException.
@@ -708,14 +801,13 @@ NativeMethods::NativeMethods() {
         { "java/lang/System.arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V", java_lang_System_arraycopy },
         { "java/lang/System.currentTimeMillis()J", java_lang_System_currentTimeMillis },
         { "java/lang/System.getProperty(Ljava/lang/String;)Ljava/lang/String;", java_lang_System_getProperty },
+        { "java/lang/Thread.sleep(J)V", java_lang_Thread_sleep },
         { "java/lang/Thread.start()V", java_lang_Thread_start },
         { "java/lang/Throwable.init()V", java_lang_Throwable_init },
         
         { "javax/microedition/lcdui/Canvas.flush()V", javax_microedition_lcdui_Canvas_flush },
         { "javax/microedition/lcdui/Canvas.getHeight()I", javax_microedition_lcdui_Canvas_getHeight },
         { "javax/microedition/lcdui/Canvas.getWidth()I", javax_microedition_lcdui_Canvas_getWidth },
-        //{ "javax/microedition/lcdui/Canvas.repaint(IIII)V", javax_microedition_lcdui_Canvas_repaint },
-        //{ "javax/microedition/lcdui/Canvas.serviceRepaints()V", javax_microedition_lcdui_Canvas_serviceRepaints },
         { "javax/microedition/lcdui/Font.init()V", javax_microedition_lcdui_Font_init },
         { "javax/microedition/lcdui/Graphics.drawImageNative(Ljavax/microedition/lcdui/Image;II)V",
            javax_microedition_lcdui_Graphics_drawImageNative },

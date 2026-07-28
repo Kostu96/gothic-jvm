@@ -908,7 +908,7 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
                 break;
             }
 
-            frame.push_stack(std::get<InstanceData>(reference->data).fields[field.slot]);
+            frame.push_stack(reference->as_instance().fields[field.slot]);
         } break;
         case op_putfield: {
             auto index = frame.pop_code_u16();
@@ -1130,7 +1130,7 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
 
                 Object* array = vm_.heap().new_instance_array(component, counts[level]);
                 if (level + 1 < dimensions) {
-                    auto& elements = std::get<InstanceArrayData>(array->data).elements;
+                    auto& elements = array->as_instance_array().elements;
                     for (int32_t i = 0; i < counts[level]; ++i) {
                         elements[i] = self(component, level + 1);
                     }
@@ -1173,7 +1173,7 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
 
 void Interpreter::virtual_dispatch(Thread& thread, const Method& resolved_method) {
     auto& frame = thread.current_frame();
-    auto* receiver = std::get<Object*>(frame.peek_stack(resolved_method.arg_slot_widths.size() - 1));
+    auto receiver = frame.peek_stack_reference(resolved_method.arg_slot_widths.size() - 1);
     if (receiver == nullptr) {
         auto message = std::format("Interpreter: null receiver for {}.{}{}",
             resolved_method.owner.this_name(), resolved_method.name, resolved_method.descriptor);
@@ -1215,8 +1215,6 @@ void Interpreter::virtual_dispatch(Thread& thread, const Method& resolved_method
 
 void Interpreter::invoke(Thread& thread, const Method& method) {
     if (method.is_native) {
-        //std::println(
-        //    "Interpreter: executing native {}.{}{}", method.owner.this_name(), method.name, method.descriptor);
         if (method.native_callback) {
             (*(method.native_callback))(vm_, thread);
         }

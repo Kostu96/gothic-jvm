@@ -107,4 +107,5 @@ struct Object {
     InstanceData& as_instance();
     PrimitiveArrayData& as_primitive_array();
     InstanceArrayData& as_instance_array();
+    ClassMirrorData& as_class_mirror();
 };

@@ -68,7 +68,7 @@ void VM::run(std::stop_token stop_token) {
         for (auto& thread : threads_) {
             if (!thread->is_terminated()) {
                 auto& th = *thread;
-                interpreter_.run(th, 400);
+                interpreter_.run(th, 1000);
                 if (th.has_pending_exception()) {
                     return;
                 }

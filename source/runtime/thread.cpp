@@ -30,7 +30,7 @@ void Thread::push_frame(const Method& method, std::span<const Value> args) {
 void Thread::throw_exception(VM& vm, std::string_view exception_class_name, std::optional<std::string> message) {
     auto& exception_class = vm.class_loader().load(exception_class_name);
     auto exception_obj = vm.heap().new_instance(exception_class);
-    auto& exception_instance = std::get<InstanceData>(exception_obj->data);
+    auto& exception_instance = exception_obj->as_instance();
     if (message.has_value()) {
         exception_instance.fields[0] = vm.heap().new_interned_string(*message);
     }
@@ -50,7 +50,7 @@ void Thread::throw_exception(VM& vm, std::string_view exception_class_name, std:
 }
 
 bool Thread::dispatch_pending_exception(ClassLoader& class_loader) {
-    auto& exc_instance = std::get<InstanceData>(pending_exception_->data);
+    auto& exc_instance = pending_exception_->as_instance();
 
     while (!is_terminated()) {
         Frame& frame = current_frame();
@@ -80,8 +80,7 @@ bool Thread::dispatch_pending_exception(ClassLoader& class_loader) {
     if (std::holds_alternative<Object*>(message_value)) {
         auto* message_obj = std::get<Object*>(message_value);
         if (message_obj != nullptr) {
-            auto& message_instance = std::get<InstanceData>(message_obj->data);
-            auto& message_native = std::get<StringNativeData>(message_instance.native_payload);
+            auto& message_native = std::get<StringNativeData>(message_obj->as_instance().native_payload);
             std::println(stderr, ": {}", message_native.value);
         }
     }

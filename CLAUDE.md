@@ -69,20 +69,25 @@ On-disk assets:
   `javax/microedition/midlet/{MIDlet,MIDletStateChangeException}`,
   `javax/microedition/rms/{InvalidRecordIDException,RecordStore,RecordStoreException,RecordStoreFullException,RecordStoreNotFoundException,RecordStoreNotOpenException}`.
   Unimplemented library methods throw `com/kostu96/gjvm/UnimplementedError` (a
-  `VirtualMachineError`) rather than silently returning.
+  `VirtualMachineError`) rather than silently returning. `java/lang/Thread` declares the MIDP
+  priority constants (`MIN_PRIORITY = 0`, `NORM_PRIORITY = 1`, `MAX_PRIORITY = 2`) and both
+  `start()` and `sleep(long)` are `native`; the remaining `java.lang.Thread` API
+  (`currentThread`, `join`, `interrupt`, `setPriority`, `yield`, …) is commented out.
 - There is no vendored `.class` pool: every class the VM loads must be either a compiled
   `java_classes/` source or supplied on the runtime classpath. The CLDC-ish `java/io` +
   `java/util` subset above is present; anything else (`java/util/{Calendar,Date,Timer,…}`,
   `javax/microedition/io/*`, `java/lang/{IndexOutOfBoundsException,ArrayIndexOutOfBoundsException,
-  IllegalArgumentException,ArithmeticException,IncompatibleClassChangeError,…}`) is still
+  IllegalArgumentException,ArithmeticException,IncompatibleClassChangeError,
+  IllegalMonitorStateException,NegativeArraySizeException,…}`) is still
   **missing** and is being added as `.java` sources over time — a MIDlet that needs one will fail
   to load it until it is ported.
   **Latent trap:** the javac step passes no `-bootclasspath`, so sources compile fine against the
   host JDK's `java.lang` even when the class has no `java_classes/` source — e.g.
   `ByteArrayInputStream`/`DataInputStream`/`InputStream`/`OutputStream` `throw new
   IndexOutOfBoundsException()`, `Vector`/`Graphics` `throw new IllegalArgumentException(...)`, and
-  `Thread::throw_exception` names `java/lang/ArithmeticException` +
-  `java/lang/IncompatibleClassChangeError`. Each of those only fails at **runtime**, when the
+  `Thread::throw_exception` names `java/lang/ArithmeticException`,
+  `java/lang/IncompatibleClassChangeError`, `java/lang/IllegalMonitorStateException` and
+  `java/lang/NegativeArraySizeException`. Each of those only fails at **runtime**, when the
   `ClassLoader` cannot resolve the class off the classpath.
 - `gothic3thebeginning/` — the MIDlet workload (`HG.class` default main class, obfuscated
   single-letter classes, `.mid`/`.mdl`/`.lng` data, `icon.png`/`s00.png`/`s01.png`, `META-INF/`).
@@ -132,10 +137,11 @@ build/                          # generated VS solution/projects + build/java_cl
 > **Execution model: green threads on an explicit frame stack.** The interpreter is *stackless
 > and budgeted*: each `Thread` owns its own call stack (`std::vector<Frame>`), and
 > `Interpreter::run` executes a bounded number of instructions against the top frame and returns.
-> `VM::run` round-robins **every** live thread in `threads_`, giving each a 400-instruction quantum
+> `VM::run` round-robins **every** live thread in `threads_`, giving each a 1000-instruction quantum
 > per loop iteration — a rudimentary cooperative scheduler. `Thread.start()` spawns additional
-> green threads (see [Native callbacks](#native-callbacks)); there is still no yielding, blocking,
-> priorities, or thread-state model.
+> green threads (see [Native callbacks](#native-callbacks)); `Thread` now carries an (unused)
+> `id_` + `State` enum, but there is still no yielding, blocking, priorities, or thread-state
+> transitions.
 
 1. `main.cpp` (`args <main_class> [<class_path_entry>...]`) opens the SDL3 `Display` (240x320
    logical, scale 2 -> 480x640 window + renderer), default-constructs a `VM`, calls
@@ -155,7 +161,7 @@ build/                          # generated VS solution/projects + build/java_cl
    returns as soon as `stop_token.stop_requested()` (checked at the top of each iteration). It
    emplaces one `Thread` into `threads_`, loads `java/lang/String` (registered with the heap via
    `Heap::set_string_class` so literals can be interned) and the main class, then each iteration
-   runs *every* non-terminated thread for 400 instructions (`interpreter_.run(thread, 400)`) while
+   runs *every* non-terminated thread for 1000 instructions (`interpreter_.run(thread, 1000)`) while
    advancing phases on the main thread, each guarded by `Thread::is_terminated()` (frame stack
    drained empty): `Boot` inits `String`; `Phase1` inits the main class; `Phase2` `new_instance`s
    the MIDlet and pushes its `<init>()V`; `Phase3` pushes `startApp()V`; `Phase4` is terminal (its
@@ -165,7 +171,7 @@ build/                          # generated VS solution/projects + build/java_cl
    lifecycle entries are scheduled as pushed frames, not synchronous C++ calls.
 4. `Interpreter` holds a `VM&`. `run(Thread&, num_instructions)` executes up to that many opcodes
    against `thread.current_frame()`, stopping early if the thread terminates (stop is polled by
-   `VM::run` between 400-instruction quanta, not per-instruction). Method calls do **not** recurse
+   `VM::run` between 1000-instruction quanta, not per-instruction). Method calls do **not** recurse
    in C++: `invoke(Thread&, const
    Method&)` runs a native (`Method::native_callback` with `thread.current_frame()`), or for
    bytecode pops `arg_slot_widths.size()` operand entries and `Thread::push_frame`s a new `Frame`.
@@ -202,9 +208,9 @@ build/                          # generated VS solution/projects + build/java_cl
     The array opcodes check `element_type` before touching the elements.
   - `InstanceArrayData`: `Class& element_type` + `vector<Object*>`.
   - `ClassMirrorData`: the mirrored `Class&` (the `java/lang/Class` object identity).
-  - Checked accessors `Object::as_instance()` / `as_primitive_array()` / `as_instance_array()`
-    return the alternative or throw `std::runtime_error` — used by the field/array opcodes instead
-    of raw `std::get_if`.
+  - Checked accessors `Object::as_instance()` / `as_primitive_array()` / `as_instance_array()` /
+    `as_class_mirror()` return the alternative or throw `std::runtime_error` — used by the
+    field/array opcodes and by essentially every native callback instead of raw `std::get_if`.
 - **Class** (`Kind`: `Ordinary`, `Array`, `Primitive`): built from a parsed `ClassFile` via
   `Class(const char*, ClassLoader&)`, or synthesized via `Class(std::string, Class* component
   = nullptr)` — non-null component -> `Array`, null -> `Primitive`; both start `Initialized`.
@@ -261,7 +267,10 @@ build/                          # generated VS solution/projects + build/java_cl
   over the whole stack, used by `Throwable.init` to capture a stack trace),
   `push_frame(method, span<const Value> args)`
   (lays `args` into locals via `arg_slot_widths`), `pop_frame()`, `is_terminated()`
-  (`frames_.empty()`). Also carries a single **pending exception** slot (`Object*`) and owns the
+  (`frames_.empty()`). Also carries scheduling scaffolding that is **declared but not yet used**:
+  `enum class State { Runnable, Sleeping, Blocked, Terminated }` with `id()`/`state()` accessors
+  (`id_` is never assigned — it is left uninitialized — and `state_` never leaves `Runnable`).
+  Also carries a single **pending exception** slot (`Object*`) and owns the
   whole exception path: `throw_exception(VM&, class_name, optional<message>)` (allocate + capture a
   stack trace + set pending), `set_pending_exception`, `has_pending_exception`, and
   `dispatch_pending_exception(ClassLoader&)` (see [Exception handling](#exception-handling)).
@@ -269,7 +278,7 @@ build/                          # generated VS solution/projects + build/java_cl
   `push_frame` can reallocate and invalidate a held `Frame&` — the interpreter re-fetches
   `current_frame()` each instruction, and init-triggering opcodes rewind pc *before* calling
   `ensure_initialized`. The `VM` owns `threads_` (a `vector<unique_ptr<Thread>>`) and round-robins
-  all live threads 400 instructions at a time; `Thread.start` appends new threads via
+  all live threads 1000 instructions at a time; `Thread.start` appends new threads via
   `VM::create_thread` (which `emplace_back`s into `threads_` — a latent reallocation hazard while
   `VM::run` iterates that vector).
 - **Runtime constant pool** (`runtime_constant_pool_entry.hpp`): `RuntimeClassInfo`,
@@ -308,7 +317,7 @@ build/                          # generated VS solution/projects + build/java_cl
 (`while (process_events()) { clear(255,255,255); render(); present(); }`). SDL owns the main thread;
 the JVM runs concurrently and reads `width_`/`height_` (set once in the ctor) race-free. On close,
 the `std::jthread` destructor requests stop through the `std::stop_token` that `VM::run` polls
-between 400-instruction quanta, then joins the JVM thread (no exception-based unwind anymore).
+between 1000-instruction quanta, then joins the JVM thread (no exception-based unwind anymore).
 Native callbacks reach the screen through `vm.display()` (Canvas size) and the MIDP
 `Graphics`/`Image` natives, which do **real** 2D drawing. `Display` owns a `framebuffer_`
 `SDL_Surface` (logical 240x320, ARGB8888) as the screen back buffer, and the screen `Graphics` —
@@ -422,35 +431,48 @@ VM-synthesized `java/lang/NullPointerException` via the pending-exception path; 
 receiver dispatches against `java/lang/Class`; `invokeinterface` first resolves the interface
 method via `resolve_interface_method` and skips its `count`/reserved operand bytes),
 `invokespecial` (0xB7, resolved via `resolve_method`; throws for the not-yet-implemented
-`ACC_SUPER` super-invoke), `invokestatic` (0xB8). `getstatic`/`putstatic`/`invokestatic`/`new`
+`ACC_SUPER` super-invoke), `invokestatic` (0xB8; a non-static resolved method raises
+`java/lang/IncompatibleClassChangeError`). `getstatic`/`putstatic`/`invokestatic`/`new`
 guard on `needs_initialization()` and, when true, rewind pc + `ensure_initialized` instead of
 acting; the `invoke*` opcodes push a frame via the shared `Interpreter::invoke`.
-Object/array/monitor: `new` (0xBB), `newarray` (0xBC), `anewarray` (0xBD), `arraylength` (0xBE),
+Object/array/monitor: `new` (0xBB), `newarray` (0xBC), `anewarray` (0xBD), `arraylength` (0xBE;
+null reference -> NPE),
 `athrow` (0xBF, sets the thread's pending exception — see [Exception handling](#exception-handling)),
-`checkcast` (0xC0, resolves the class but performs no type check), `monitorenter` (0xC2)/
-`monitorexit` (0xC3) (a simple non-blocking monitor: owner `Thread*` + recursion count; throws if
-held by another thread or on null), `multianewarray` (0xC5, recursive allocation via a
-self-recursive lambda).
+`checkcast` (0xC0, resolves the class; a `null` operand passes, but a **non-null** operand now
+throws `std::runtime_error("checkcast: casting not implemented yet")` instead of silently
+succeeding), `monitorenter` (0xC2)/
+`monitorexit` (0xC3) (a simple non-blocking monitor: owner `Thread*` + recursion count; a null
+reference raises NPE, `monitorexit` by a non-owner raises
+`java/lang/IllegalMonitorStateException`, and `monitorenter` still throws `std::runtime_error`
+when the monitor is held by another thread), `multianewarray` (0xC5, recursive allocation via a
+self-recursive lambda; any negative dimension raises `java/lang/NegativeArraySizeException`).
 
 Notes:
 - `op_lload` (0x16) is declared in `opcodes.hpp` but has no dispatch case.
 - `ldc`/`ldc_w`/`ldc2_w` resolve `Integer`/`Long`/`String`/`Class` constants through the runtime
   constant pool; a `String` constant interns a live `java/lang/String` and a `Class` constant
   pushes the heap `java/lang/Class` mirror.
-- The interpreter traces class loads (`ClassLoader`), frame pushes (`Thread`), and native calls
-  (`invoke`) to stdout; it does **not** print a per-opcode/operand-stack trace.
+- The interpreter traces class loads (`ClassLoader`) and frame pushes (`Thread`) to stdout; it does
+  **not** print a per-opcode/operand-stack trace, and the per-native-call trace in
+  `Interpreter::invoke` is commented out.
 - Unknown opcodes throw `std::runtime_error`. The faults that route through the Java exception
   machinery below are: explicit `athrow` (including a null operand -> NPE), `idiv`/`irem`
   division by zero -> `java/lang/ArithmeticException`, a null `invokevirtual`/`invokeinterface`
   receiver -> NPE, a null array reference in every `*aload`/`*astore` -> NPE, a null receiver in
-  `getfield`/`putfield` -> NPE, a static/instance field mismatch in
-  `getstatic`/`putstatic`/`getfield`/`putfield` -> `java/lang/IncompatibleClassChangeError`, and a
+  `getfield`/`putfield` -> NPE, a null reference in `arraylength`/`monitorenter`/`monitorexit` ->
+  NPE, a static/instance field mismatch in
+  `getstatic`/`putstatic`/`getfield`/`putfield` **and** a non-static `invokestatic` target ->
+  `java/lang/IncompatibleClassChangeError`, `monitorexit` by a non-owning thread ->
+  `java/lang/IllegalMonitorStateException`, a negative `multianewarray` dimension ->
+  `java/lang/NegativeArraySizeException`, and a
   few natives. Still raw `std::runtime_error`: ArrayStore, index out of bounds, wrong array element
-  type, wrong local/stack slot type, missing field/method, `arraylength`/`monitorenter`/
-  `monitorexit` on null.
-- `arraylength`, `newarray`, `anewarray`, `multianewarray`, `checkcast`, `athrow`, `ifnull`/
-  `ifnonnull` and the monitor opcodes still use raw `std::get<Object*>`/`std::get<int32_t>` rather
-  than the typed `Frame` accessors.
+  type, wrong local/stack slot type, missing field/method, a non-null `checkcast` operand, and
+  `monitorenter` on a monitor owned by another thread.
+- The interpreter no longer uses raw `std::get<Object*>`/`std::get<int32_t>` on the operand stack —
+  every pop/peek goes through the typed `Frame` accessors. The remaining `std::get_if` uses are the
+  open-coded `iload_0..3`/`lload_0..3`/`aload_0..3` local reads, the `pop2`/`dup2` category checks,
+  the `aastore` element-type check, and the array-kind / `ClassMirrorData` dispatch in
+  `arraylength` and `virtual_dispatch`.
 
 ### Exception handling
 The whole exception path now lives on `Thread` (`throw_exception` + `dispatch_pending_exception`);
@@ -460,8 +482,11 @@ The whole exception path now lives on `Thread` (`throw_exception` + `dispatch_pe
   the interpreter and the natives synthesize VM-level exceptions through
   `Thread::throw_exception(VM&, class_name, optional<message>)` — used for `idiv`/`irem` by zero
   (`ArithmeticException`), a null `invokevirtual`/`invokeinterface` receiver, a null array reference
-  in every `*aload`/`*astore`, a null receiver in `getfield`/`putfield`, a static/instance field
-  mismatch (`IncompatibleClassChangeError`), `RecordStore.openRecordStore`
+  in every `*aload`/`*astore`, a null receiver in `getfield`/`putfield`, a null reference in
+  `arraylength`/`monitorenter`/`monitorexit`, a static/instance field mismatch **or a non-static
+  `invokestatic` target** (`IncompatibleClassChangeError`), `monitorexit` by a non-owning thread
+  (`IllegalMonitorStateException`), a negative `multianewarray` dimension
+  (`NegativeArraySizeException`), `RecordStore.openRecordStore`
   (`RecordStoreNotFoundException`) and `ResourceInputStream.init` (`java/io/IOException`).
 - `Thread::throw_exception` loads the named class, `Heap::new_instance`s it, writes an interned
   message String into `fields[0]` when a message is given, captures a stack trace into a
@@ -494,7 +519,10 @@ The whole exception path now lives on `Thread` (`throw_exception` + `dispatch_pe
   method-level `stack_trace` (no bci / line numbers) is captured, and the message is whatever the
   Java ctor stored; superinterface handler types are matched only through `super_`
   (`is_subclass_of` walks the superclass chain, not interfaces); there is no `NoClassDefFoundError`,
-  `NegativeArraySizeException`, `ArrayIndexOutOfBoundsException` or `ArrayStoreException`.
+  `ArrayIndexOutOfBoundsException` or `ArrayStoreException`. Several of the classes
+  `throw_exception` names (`ArithmeticException`, `IncompatibleClassChangeError`,
+  `IllegalMonitorStateException`, `NegativeArraySizeException`) have **no `java_classes/` source**,
+  so raising one currently fails to load the class.
 
 ### Native callbacks
 Native bindings live in `NativeMethods` (`native_methods.{hpp,cpp}`). The `VM` owns one instance
@@ -502,7 +530,10 @@ and hands it to the `ClassLoader` (`native_methods()`). Its ctor fills an
 `unordered_map<std::string, Callback>` keyed by `"<class>.<name><descriptor>"`; `find(class, name,
 descriptor)` returns a `const Callback*` (or `nullptr`). When `Class` parses an `ACC_NATIVE`
 method it stores that pointer in `Method::native_callback`. Callback functions are free functions
-in an anonymous namespace, named after their fully-qualified Java method. Registered:
+in an anonymous namespace, named after their fully-qualified Java method. They pop their arguments
+through the typed `Frame` accessors (`pop_stack_int32`/`pop_stack_int64`/`pop_stack_reference`,
+`peek_stack_reference`) and unwrap references via `Object::as_instance()`/`as_primitive_array()`/
+`as_class_mirror()`, so a wrong-typed slot throws instead of silently misreading. Registered:
 - `com/kostu96/gjvm/io/ResourceInputStream.init(Ljava/lang/String;)V` — loads the named resource off
   the classpath (`ClassLoader::load_resource`) into the instance payload; on failure sets a pending
   `java/io/IOException`. `.read()I` returns the next byte. Bound to private `native` methods called
@@ -523,10 +554,17 @@ in an anonymous namespace, named after their fully-qualified Java method. Regist
 - `java/lang/StringBuffer.init()V` / `StringBuffer.append(Ljava/lang/String;)Ljava/lang/StringBuffer;`
   — initialize/append the payload string and update `size:I`.
 - `java/lang/System.currentTimeMillis()J` — real wall-clock millis.
-- `java/lang/System.arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V` — bounds-checked element
-  copy between two **primitive** arrays.
+- `java/lang/System.arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V` — dispatches on the two
+  references' `Object` alternative: two `PrimitiveArrayData`s go to `arraycopy_primitive`, two
+  `InstanceArrayData`s to `arraycopy_instance`. Both bounds-check and reject mismatched element
+  types (`PrimitiveArrayData::element_type` / `&InstanceArrayData::element_type`) with a
+  `std::runtime_error` standing in for `ArrayIndexOutOfBoundsException`/`ArrayStoreException`; a
+  mixed pair (one primitive, one instance array) throws the same `"incompatible array types"`
+  error.
 - `java/lang/System.getProperty(Ljava/lang/String;)Ljava/lang/String;` — returns `null` for
   `microedition.locale` (the previous `"en-US"` return is commented out); throws for any other key.
+- `java/lang/Thread.sleep(J)V` — pops the millis and does nothing (`TODO(Kostu): impl`); it is a
+  `native` declaration in `Thread.java` now, not the old empty Java body.
 - `java/lang/Thread.start()V` — spawns a new green thread via `VM::create_thread` and pushes the
   receiver's `run()V` frame onto it.
 - `java/lang/Throwable.init()V` — called from both `Throwable` constructors; captures a stack trace
@@ -566,6 +604,14 @@ in an anonymous namespace, named after their fully-qualified Java method. Regist
   `SDL_BlitSurface`s the Image's surface onto the Graphics' target surface at `(x, y)`. The public
   `Graphics.drawImage(...)` computes anchor offsets in Java but currently passes the un-adjusted
   `x, y` to the native (the computed `lx/ly` are unused).
+- `javax/microedition/lcdui/Graphics.drawRegion(Ljavax/microedition/lcdui/Image;IIIIIIII)V` —
+  `SDL_BlitSurface`s a `(x_src, y_src, width, height)` sub-rect of the Image onto the Graphics'
+  target surface, applying the MIDP `anchor` bits (`HCENTER`/`VCENTER`/`RIGHT`/`BOTTOM`) to the
+  destination point. The `transform` bits are applied to a `SDL_DuplicateSurface` copy of the
+  Image's surface — mirrored in place via `SDL_FlipSurface(SDL_FLIP_HORIZONTAL)`, rotated into a
+  further surface via `SDL_RotateSurface(90/180/270)` — and both temporaries are destroyed after
+  the blit, so the Image's own surface is never mutated. Note the `src_rect`/`dst_rect` extents
+  stay `width` x `height` even for the 90/270 rotations.
 - `javax/microedition/rms/RecordStore.openRecordStore(Ljava/lang/String;Z)Ljavax/microedition/rms/RecordStore;`
   (static) — creates a `RecordStore` instance whose payload points at the
   `RecordStoreManager`-owned store for that name; when the store is missing and `createIfNecessary`
@@ -587,9 +633,12 @@ in an anonymous namespace, named after their fully-qualified Java method. Regist
 ## Known gaps / WIP
 - **Rudimentary scheduler, no real concurrency model.** The interpreter is stackless (runs an
   instruction budget against a thread's frame stack) and `VM::run` round-robins every live thread
-  in `threads_` for a 400-instruction quantum each. `Thread.start` spawns green threads via
-  `VM::create_thread`, but there are no `Thread` id/state enums, ready/blocked queues, yield
-  points, priorities, or `java/lang/Thread` scheduling, and `monitorenter`/`monitorexit` never
+  in `threads_` for a 1000-instruction quantum each. `Thread.start` spawns green threads via
+  `VM::create_thread`, and `Thread` now declares `id()`/`state()` + `enum class State { Runnable,
+  Sleeping, Blocked, Terminated }` — but `id_` is never assigned, `state_` never leaves `Runnable`,
+  and there are still no ready/blocked queues, yield
+  points, priorities, or `java/lang/Thread` scheduling; `Thread.sleep(J)V` is a native no-op and
+  `monitorenter`/`monitorexit` never
   block. `VM::create_thread` `emplace_back`s into `threads_` while `VM::run` iterates it — a latent
   vector-reallocation hazard — and `Phase4`'s `return` is commented out, so `run()` spins forever
   servicing threads until the `std::stop_token` is signaled (it never returns on its own after
@@ -598,7 +647,9 @@ in an anonymous namespace, named after their fully-qualified Java method. Regist
   initialized (only the `super_` chain); no cross-thread init locking. An interface that carries a
   `<clinit>` is rejected at parse time (`Class` throws). `VM::run`'s bootstrap dereferences
   `find_method("<init>"/"startApp", "()V")` without a null check.
-- **Type checks not enforced:** `checkcast` resolves its target but performs no check; there is no
+- **Type checks not enforced:** `checkcast` resolves its target but performs no check — and now
+  hard-`throw`s `std::runtime_error` on any **non-null** operand instead of passing it through, so
+  a MIDlet that casts anything at all stops the VM; there is no
   `instanceof`. `aastore` does a partial element-type check. Local/operand slot types and array
   element types *are* now asserted by the typed `Frame`/`Object` accessors, but the failure mode is
   `std::runtime_error`, not a `VerifyError`.
@@ -612,16 +663,21 @@ in an anonymous namespace, named after their fully-qualified Java method. Regist
   `at <owner>.<name><descriptor>` line per frame) to stderr and cleanly terminates the VM loop (not
   a C++ `std::runtime_error`). `Thread::throw_exception` synthesizes VM-level exceptions
   (`ArithmeticException` on `idiv`/`irem` by zero, NPE for a null virtual receiver / null array
-  reference / null `getfield`/`putfield` receiver, `IncompatibleClassChangeError` on a static vs.
-  instance field mismatch) and now attaches a `ThrowableNativeData` stack trace itself, so the
+  reference / null `getfield`/`putfield` receiver / null `arraylength`/`monitorenter`/`monitorexit`
+  operand, `IncompatibleClassChangeError` on a static vs. instance field mismatch or a non-static
+  `invokestatic` target, `IllegalMonitorStateException` on `monitorexit` by a non-owner,
+  `NegativeArraySizeException` on a negative `multianewarray` dimension) and now attaches a
+  `ThrowableNativeData` stack trace itself, so the
   uncaught printer no longer hits `std::bad_variant_access` — but it still skips the Java ctor and
   blind-writes the message into `fields[0]`, assuming `Throwable.message` is slot 0. **Several of
   the class names it throws (`java/lang/ArithmeticException`,
-  `java/lang/IncompatibleClassChangeError`) have no `java_classes/` source yet, so raising one
+  `java/lang/IncompatibleClassChangeError`, `java/lang/IllegalMonitorStateException`,
+  `java/lang/NegativeArraySizeException`) have no `java_classes/` source yet, so raising one
   fails to load the class.** Still limited: the trace has no bci/line numbers, handler matching
   walks only the superclass chain (not interfaces), and the remaining VM-internal faults
   (ArrayStore, index OOB, wrong array element type, wrong slot type, missing method/field,
-  `arraylength`/`monitorenter`/`monitorexit` on null) throw `std::runtime_error`. No
+  a non-null `checkcast` operand, `monitorenter` on a monitor owned by another thread) throw
+  `std::runtime_error`. No
   `NoSuchMethodError`/`AbstractMethodError` modeling.
 - **No garbage collection;** the heap only grows.
 - **Framebuffer presentation is wired up but rough.** `Display::flush()` (JVM thread, via the
@@ -648,15 +704,15 @@ in an anonymous namespace, named after their fully-qualified Java method. Regist
   (`gothic3thebeginning/`) is external and never committed; `main.cpp` hardcodes it as the default
   classpath entry for now.
 - **Dead / TODO code:** `decode_modified_utf8` in `class_file.cpp` is defined but unused;
-  `Class::resolve_constant` has an unreachable fallback block after its `std::visit` return; the
-  `javax_microedition_lcdui_Canvas_repaint`/`serviceRepaints` native functions are still defined
-  and registered but unbound (their Java methods are no longer `native`); `Graphics.drawImage`
+  `Class::resolve_constant` has an unreachable fallback block after its `std::visit` return;
+  `Thread::sleep(J)V` pops its argument and returns immediately; `Graphics.drawImage`
   computes anchor offsets `lx/ly` but passes the un-adjusted `x, y` to `drawImageNative`;
   `drawRectNative` dumps `debug.bmp` on every call; the color-channel unpack is now correct in
   `fillRect` (`(R,G,B,A) = (>>16, >>8, &0xFF, >>24)`) but `drawRectNative`/`drawStringNative` still
   map the `color:I` as `(A,R,G,B)` (wrong order); and the `overloaded` visitor TODO, empty
   `Font.init` body, commented
   `Graphics` translation offsets, a shared "set color once" note, and a `Heap::new_interned_string`
-  interning TODO persist.
+  interning TODO persist. (The commented-out `Canvas.repaint`/`serviceRepaints` native functions
+  and registrations have now been deleted.)
 - **Test coverage:** only `tests/test_binary_reader.cpp` (builds inputs in memory); no
   class-file/`Class` parsing or interpreter coverage.

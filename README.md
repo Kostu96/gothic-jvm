@@ -22,15 +22,19 @@ a VM to bring that MIDlet to life.
   branches, `tableswitch`/`lookupswitch`, field access, object/array creation, monitors, `athrow`,
   and `invokevirtual`/`invokespecial`/`invokestatic`/`invokeinterface`.
 - A rudimentary cooperative scheduler: `VM::run` round-robins every live green thread a
-  400-instruction quantum at a time, and `java.lang.Thread.start` spawns new green threads (each an
-  explicit frame stack). There is still no yielding, blocking, or priorities.
+  1000-instruction quantum at a time, and `java.lang.Thread.start` spawns new green threads (each an
+  explicit frame stack). There is still no yielding, blocking, or priorities — `Thread` declares a
+  `State` enum and an id, but neither is used yet, and `Thread.sleep` is a no-op.
 - Bytecode-level exceptions: `athrow` plus `Code` exception-table dispatch make `try`/`catch`/
   `finally` work (handler types are matched by walking the superclass chain). `Throwable` now
   captures a method-level stack trace, and an uncaught exception prints its type, message and frames
   to stderr and cleanly stops the VM. The VM also synthesizes real Java exceptions for divide-by-zero
   (`ArithmeticException`), null receivers on virtual/interface calls and on `getfield`/`putfield`,
-  null array references in the array load/store opcodes, and static-vs-instance field mismatches
-  (`IncompatibleClassChangeError`). Traces still lack line numbers, and most other VM-internal
+  null array references in the array load/store opcodes, null operands to `arraylength` and the
+  monitor opcodes, static-vs-instance field mismatches and non-static `invokestatic` targets
+  (`IncompatibleClassChangeError`), `monitorexit` by a non-owning thread
+  (`IllegalMonitorStateException`) and negative `multianewarray` dimensions
+  (`NegativeArraySizeException`). Traces still lack line numbers, and most other VM-internal
   faults still surface as C++ exceptions.
 - Type-checked locals, operand stack, fields and arrays: loads/stores go through typed `Frame`
   accessors, `getfield`/`putfield`/`putstatic` pop the value matching the field's descriptor type,
@@ -165,25 +169,27 @@ third_party/stb/      # vendored stb_image (PNG decoding for Image.createImage)
 Known gaps:
 
 - **Cooperative green threads, minimal scheduling.** `VM::run` round-robins every live thread a
-  400-instruction quantum at a time and `java.lang.Thread.start` spawns new green threads, but
-  there is no yielding, blocking, priorities, or thread-state model, and the monitor opcodes never
-  block.
+  1000-instruction quantum at a time and `java.lang.Thread.start` spawns new green threads, but
+  there is no yielding, blocking, priorities, or thread-state model (the `Thread::State` enum is
+  declared but never left `Runnable`), `Thread.sleep` returns immediately, and the monitor opcodes
+  never block.
 - **JVM-internal errors surface as C++ exceptions.** Array-store and out-of-bounds
   conditions throw `std::runtime_error` instead of Java exceptions (null receivers, null array
-  references, divide-by-zero and static/instance field mismatches are the exception — they raise
-  real Java throwables).
+  references, divide-by-zero, monitor misuse, negative array sizes and static/instance field
+  mismatches are the exception — they raise real Java throwables).
   Explicit `athrow` and the parsed exception table *do* work (`try`/`catch`/`finally` dispatch), and
   `Throwable` captures a method-level stack trace that an uncaught exception prints to stderr before
   stopping the VM; the trace still carries no line numbers and handler matching walks only the
   superclass chain. VM-synthesized exceptions skip the Java constructor (the message is written
   straight into the `Throwable.message` slot), and some of the classes they name
-  (`ArithmeticException`, `IncompatibleClassChangeError`) are not yet ported to `java_classes/`, so
+  (`ArithmeticException`, `IncompatibleClassChangeError`, `IllegalMonitorStateException`,
+  `NegativeArraySizeException`) are not yet ported to `java_classes/`, so
   raising one fails to load the class.
 - **No garbage collection** — the heap only grows.
 - **Partial type/opcode coverage.** Many opcodes are unimplemented (the interpreter throws on
-  anything it doesn't know); `checkcast` performs no type check and there is no `instanceof`;
-  `invokespecial` `super`-dispatch (`ACC_SUPER`) is still unimplemented; `Float`/`Double`
-  constant-pool entries fail to load.
+  anything it doesn't know); `checkcast` performs no type check and now throws outright on a
+  non-null operand, and there is no `instanceof`; `invokespecial` `super`-dispatch (`ACC_SUPER`) is
+  still unimplemented; `Float`/`Double` constant-pool entries fail to load.
 - **Unbound `native` methods.** A few methods declared `native` in the bootstrap sources have no
   C++ binding yet (`System.identityHashCode`, `System.exit`, `Class.isInterface`), so calling them
   throws.
