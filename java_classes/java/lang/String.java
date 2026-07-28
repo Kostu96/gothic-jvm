@@ -29,6 +29,17 @@ public final class String {
 
     public native char charAt(int index);
 
+    public boolean equals(Object anObject) {
+        if (this == anObject) {
+            return true;
+        }
+        if (anObject instanceof String) {
+            String anotherString = (String)anObject;
+            return equalsNative(anotherString);
+        }
+        return false;
+    }
+
     public native int lastIndexOf(int ch);
 
     public int length() {
@@ -53,6 +64,7 @@ public final class String {
         return Integer.toString(i, 10);
     }
 
+    private native boolean equalsNative(String anotherString);
     private native void init(byte[] bytes, int offset, int size);
     private native void init(StringBuffer buffer);
     private native void init(char[] value, int offset, int size);

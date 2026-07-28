@@ -744,6 +744,14 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             }
         } break;
 
+        case op_if_acmpne: {
+            auto offset = static_cast<int16_t>(frame.pop_code_u16());
+            auto value2 = frame.pop_stack_reference();
+            auto value1 = frame.pop_stack_reference();
+            if (value1 != value2) {
+                frame.branch(offset - 3); // -3 to account for the size of the instruction itself
+            }
+        } break;
         case op_goto: {
             auto offset = static_cast<int16_t>(frame.pop_code_u16());
             frame.branch(offset - 3); // -3 to account for the size of the instruction itself
@@ -1051,13 +1059,39 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
         } break;
         case op_checkcast: {
             auto index = frame.pop_code_u16();
-            Class& target = frame.owner().resolve_class(index, vm_.class_loader());
             auto reference = frame.peek_stack_reference();
-            if (reference != nullptr) {
-                throw std::runtime_error("checkcast: casting not implemented yet");
+
+            if (reference == nullptr) {
+                break;
+            }
+
+            Class& target = frame.owner().resolve_class(index, vm_.class_loader());
+            if (target.is_interface() || target.kind() == Class::Kind::Array) {
+                throw std::runtime_error("checkcast: interface or array casting not implemented yet");
+            }
+
+            if (!reference->as_instance().type.is_subclass_of(target)) {
+                thread.throw_exception(vm_, "java/lang/ClassCastException", std::format(
+                    "checkcast: object of type {} cannot be cast to {}", reference->as_instance().type.this_name(), target.this_name()));
+                break;
             }
         } break;
+        case op_instanceof: {
+            auto index = frame.pop_code_u16();
+            auto reference = frame.pop_stack_reference();
 
+            if (reference == nullptr) {
+                frame.push_stack(static_cast<int32_t>(0));
+                break;
+            }
+
+            Class& target = frame.owner().resolve_class(index, vm_.class_loader());
+            if (target.is_interface() || target.kind() == Class::Kind::Array) {
+                throw std::runtime_error("instanceof: interface or array checking not implemented yet");
+            }
+
+            frame.push_stack(static_cast<int32_t>(reference->as_instance().type.is_subclass_of(target)));
+        } break;
         case op_monitorenter: {
             auto* reference = frame.pop_stack_reference();
             if (reference == nullptr) {

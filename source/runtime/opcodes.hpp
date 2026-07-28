@@ -124,6 +124,7 @@ constexpr uint8_t op_if_icmpge = 0xA2;
 constexpr uint8_t op_if_icmpgt = 0xA3;
 constexpr uint8_t op_if_icmple = 0xA4;
 
+constexpr uint8_t op_if_acmpne = 0xA6;
 constexpr uint8_t op_goto = 0xA7;
 
 constexpr uint8_t op_tableswitch = 0xAA;
@@ -148,7 +149,7 @@ constexpr uint8_t op_anewarray = 0xBD;
 constexpr uint8_t op_arraylength = 0xBE;
 constexpr uint8_t op_athrow = 0xBF;
 constexpr uint8_t op_checkcast = 0xC0;
-
+constexpr uint8_t op_instanceof = 0xC1;
 constexpr uint8_t op_monitorenter = 0xC2;
 constexpr uint8_t op_monitorexit = 0xC3;
 

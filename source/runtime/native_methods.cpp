@@ -90,6 +90,17 @@ void java_lang_String_charAt(VM& vm, Thread& thread) {
     thread.current_frame().push_stack(static_cast<int32_t>(ch));
 }
 
+void java_lang_String_equalsNative(VM& vm, Thread& thread) {
+    auto other_reference = thread.current_frame().pop_stack_reference();
+    auto str_reference = thread.current_frame().pop_stack_reference();
+
+    auto& str_native = std::get<StringNativeData>(str_reference->as_instance().native_payload);
+    auto& other_native = std::get<StringNativeData>(other_reference->as_instance().native_payload);
+
+    int32_t result = (str_native.value == other_native.value) ? 1 : 0;
+    thread.current_frame().push_stack(result);
+}
+
 void java_lang_String_indexOf(VM& vm, Thread& thread) {
     auto index = thread.current_frame().pop_stack_int32();
     auto char_value = thread.current_frame().pop_stack_int32();
@@ -788,6 +799,7 @@ NativeMethods::NativeMethods() {
         { "java/lang/Class.getName()Ljava/lang/String;", java_lang_Class_getName },
         { "java/lang/Object.getClass()Ljava/lang/Class;", java_lang_Object_getClass },
         { "java/lang/String.charAt(I)C", java_lang_String_charAt },
+        { "java/lang/String.equalsNative(Ljava/lang/String;)Z", java_lang_String_equalsNative },
         { "java/lang/String.indexOf(II)I", java_lang_String_indexOf },
         { "java/lang/String.init([BII)V", java_lang_String_init_byte_array },
         { "java/lang/String.init(Ljava/lang/StringBuffer;)V", java_lang_String_init_StringBuffer },
