@@ -21,7 +21,7 @@ void VM::run(std::stop_token stop_token) {
         Phase4
     };
     BootsrapState bootstrap_state = BootsrapState::Boot;
-    auto& main_thread = *threads_.emplace_back(std::make_unique<Thread>()).get();
+    auto& main_thread = create_thread();
 
     Class& string_class = class_loader_.load("java/lang/String");
     heap_.set_string_class(string_class);
@@ -78,6 +78,6 @@ void VM::run(std::stop_token stop_token) {
 }
 
 Thread& VM::create_thread() {
-    threads_.emplace_back(std::make_unique<Thread>());
+    threads_.emplace_back(std::make_unique<Thread>(next_thread_id_++));
     return *threads_.back();
 }

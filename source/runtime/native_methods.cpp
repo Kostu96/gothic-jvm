@@ -340,7 +340,9 @@ void java_lang_System_getProperty(VM& vm, Thread& thread) {
     auto& key_native = std::get<StringNativeData>(key_reference->as_instance().native_payload);
 
     std::string value;
-    if (key_native.value == "microedition.locale") {
+    if (key_native.value == "microedition.locale" ||
+        key_native.value == "URL-PPTT" || // temp
+        key_native.value == "URL-TEMPLATE-GAME") { // temp
         //value = "en-US";
         //Object* value_obj = vm.heap().new_interned_string(value);
         //thread.current_frame().push_stack(value_obj);

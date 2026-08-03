@@ -416,8 +416,8 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
         case op_aastore: {
             auto object = frame.pop_stack_reference();
             auto index = frame.pop_stack_int32();
-
             auto reference = frame.pop_stack_reference();
+
             if (reference == nullptr) {
                 auto message = std::format("aastore: null reference for index {}", index);
                 thread.throw_exception(vm_, "java/lang/NullPointerException", message);
@@ -427,9 +427,18 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
             auto& array = reference->as_instance_array();
             if (object != nullptr) {
                 if (auto* instance = std::get_if<InstanceData>(&object->data)) {
-                    if (&instance->type != &array.element_type) {
-                        // In a complete VM this would raise ArrayStoreException and do proper asignability check.
-                        throw std::runtime_error("aastore: object is not an instance of the array's element type");
+                    if (instance->type.kind() == Class::Kind::Array) {
+                        throw std::runtime_error("aastore: asignability check for arrays is not implemented.");
+                    }
+
+                    if (array.element_type.is_interface()) {
+                        throw std::runtime_error("aastore: asignability check for interfaces is not implemented.");
+                    }
+
+                    if (!instance->type.is_subclass_of(array.element_type)) {
+                        thread.throw_exception(vm_, "java/lang/ArrayStoreException",
+                            "aastore: value type is not assignment compatible with array component type.");
+                        break;
                     }
                 }
             }
@@ -1099,11 +1108,11 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
                 break;
             }
             
-            if (reference->monitor.owner == nullptr) {
-                reference->monitor.owner = &thread;
+            if (reference->monitor.owner_id == 0) {
+                reference->monitor.owner_id = thread.id();
                 reference->monitor.recursion_count = 1;
             }
-            else if (reference->monitor.owner == &thread) {
+            else if (reference->monitor.owner_id == thread.id()) {
                 reference->monitor.recursion_count++;
             }
             else {
@@ -1118,10 +1127,10 @@ void Interpreter::run(Thread& thread, size_t num_instructions) {
                 break;
             }
 
-            if (reference->monitor.owner == &thread) {
+            if (reference->monitor.owner_id == thread.id()) {
                 reference->monitor.recursion_count--;
                 if (reference->monitor.recursion_count == 0) {
-                    reference->monitor.owner = nullptr;
+                    reference->monitor.owner_id = 0;
                 }
             }
             else {

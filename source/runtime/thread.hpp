@@ -13,7 +13,7 @@ class Thread {
 public:
     enum class State { Runnable, Sleeping, Blocked, Terminated };
 
-    Thread() = default;
+    explicit Thread(uint32_t id) : id_(id) {}
 
     uint32_t id() const noexcept { return id_; }
     State state() const noexcept { return state_; }

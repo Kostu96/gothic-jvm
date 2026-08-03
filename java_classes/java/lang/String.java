@@ -60,6 +60,8 @@ public final class String {
 
     public native String toUpperCase();
 
+    public native String trim();
+
     public static String valueOf(int i) {
         return Integer.toString(i, 10);
     }

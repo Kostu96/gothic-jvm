@@ -42,4 +42,5 @@ private:
     RecordStoreManager record_store_manager_;
     std::vector<std::unique_ptr<Thread>> threads_;
     Interpreter interpreter_;
+    uint32_t next_thread_id_ = 1;
 };
