@@ -83,3 +83,44 @@
 - **Inconsistent error types:** `newarray`/`anewarray` with a negative size throw a C++
   `std::runtime_error` (from `Heap`), while `multianewarray` raises
   `java/lang/NegativeArraySizeException`.
+
+# Structural concerns
+
+- **Framebuffer tearing** (`source/platform/display.cpp`, `Display::render`). The JVM thread paints
+  into `framebuffer_` while the main thread uploads it with `SDL_CreateTextureFromSurface`; only
+  the `fb_ready_` flag is mutex-guarded, so frames can tear (formally a data race). The
+  presentation texture is a function-local `static` that is never freed. Double-buffering (swap
+  two surfaces under `fb_mutex_`) fixes both.
+- **Memory is never freed.** There is no GC, and every runtime-created string (`substring`,
+  `replace`, `toUpperCase`) goes through `Heap::new_interned_string` and lives forever. Image
+  `SDL_Surface`s and their stb pixel buffers, and the software renderer created by every
+  `Image.getGraphics()`, are never released. A game loop that builds strings each frame grows
+  without bound.
+- **Class init isn't safe across green threads.** A second thread that sees `Initializing` proceeds
+  with half-initialized statics. A `<clinit>` that throws leaves the class stuck in
+  `Initializing` (`InitState::Failed` is unreachable).
+- **Interpreter copy-paste.** About 60 near-identical load/store/branch/array cases in
+  `interpreter.cpp`. Helpers like `load_n<T>`, `branch_if(pred)` and `array_load<ElementType>`
+  would roughly halve the file; bugs 1 and 2 are the kind of mismatch the duplication invites.
+- **Tests:** only `BinaryReader` is covered. A minimal harness that runs a hand-built method
+  through the interpreter would catch bugs like 1, 2 and 7 cheaply.
+- **No CI and no warnings-as-errors.** `/W4` would flag the signed/unsigned comparisons in the
+  String natives.
+
+# CLAUDE.md drift
+
+`CLAUDE.md` is out of date in several places:
+
+- It says `checkcast` throws on any non-null value and that there is no `instanceof`; both are now
+  implemented (class targets only), and they raise `ClassCastException`.
+- `if_acmpne` exists but isn't listed.
+- It says `Thread::id_` is never assigned; ids now come from `VM::next_thread_id_`, and monitors use
+  `owner_id` rather than a `Thread*` owner.
+- It says `drawRectNative`/`drawStringNative` don't flush and unpack colors in the wrong order; both
+  now call `SDL_FlushRenderer` and use the correct `(R,G,B,A)` order.
+- It says `Graphics.drawImage` ignores its anchored coordinates; it now passes the adjusted `x, y`.
+- `String.equalsNative` (bound) and `String.trim` (declared native, unbound) are not mentioned.
+- `aastore` now raises `java/lang/ArrayStoreException`, which the exception sections don't list.
+
+The file is also long enough that drift is hard to spot; trimming it to invariants and gaps
+(dropping prose that narrates the code) would help it stay accurate.
