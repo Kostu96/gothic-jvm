@@ -58,3 +58,28 @@
 12. **`Thread.start` only looks for `run()` in the object's own class**
     (`java_lang_Thread_start` in `native_methods.cpp`). If `run` is inherited from an intermediate
     superclass, `find_method` returns null and it is dereferenced.
+
+# Missing pieces
+
+- **Opcodes:** about 70 of the roughly 200 JVM opcodes have no case in
+  `source/runtime/interpreter.cpp`. The ones a CLDC game is likely to need first:
+  - `l2i` (needed for any `(int)(System.currentTimeMillis() - t)`).
+  - `lmul`/`ldiv`/`lrem`/`lshl`/`lshr`/`lushr`/`lor`/`lneg`, `lload`/`laload`.
+  - `if_acmpeq`, `swap`, `dup_x2`, `dup2_x1`, `wide`.
+  - `jsr`/`ret`: `-target 1.1` compiles `finally` blocks with these.
+  - No float/double support at all (loads, stores, arithmetic, conversions, `Float`/`Double`
+    constant-pool tags). CLDC 1.0 doesn't need them; CLDC 1.1 does.
+- **`invokevirtual` on an abstract class that gets the method from an interface:**
+  `Class::resolve_method` only walks superclasses, never superinterfaces, so it fails with
+  "method not found".
+- **Arrays as objects:** calling a method on an array, or `checkcast`/`instanceof` with an array or
+  class mirror as the value, hits `Object::as_instance()` and throws. `checkcast`/`instanceof`
+  against an interface or array target is not implemented yet either.
+- **Interfaces with a static initializer are rejected at load time** (`Class` ctor). Obfuscated
+  MIDlets sometimes keep constant tables in interfaces.
+- **Return opcodes are stricter than the spec:** `ireturn`/`lreturn`/`areturn`/`return` require the
+  operand stack to hold exactly the result, but the spec allows leftover values. javac output is
+  fine; obfuscator output may not be.
+- **Inconsistent error types:** `newarray`/`anewarray` with a negative size throw a C++
+  `std::runtime_error` (from `Heap`), while `multianewarray` raises
+  `java/lang/NegativeArraySizeException`.
